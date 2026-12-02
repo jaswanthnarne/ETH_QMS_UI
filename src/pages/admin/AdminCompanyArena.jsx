@@ -19,7 +19,6 @@ import {
     X,
     Terminal,
     Globe,
-    Sparkles,
     RotateCcw
 } from 'lucide-react';
 import useAuthStore from '../../store/authStore';

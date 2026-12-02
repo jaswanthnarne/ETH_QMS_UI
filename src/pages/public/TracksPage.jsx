@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion, MotionConfig, AnimatePresence } from 'framer-motion';
 import {
     BookOpen, Search, CheckCircle2, ArrowRight, Layers,
-    Clock, Award, Sparkles, Code2, Cpu, ShieldCheck
+    Clock, Award, Code2, Cpu, ShieldCheck
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline, TrackIcon } from '../../components/landing/LandingFx';
@@ -459,7 +459,7 @@ const TracksPage = () => {
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                                 <div className="lg:col-span-7">
                                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-xs font-bold text-sky-800 mb-3">
-                                        <Sparkles className="w-3.5 h-3.5" />
+                                        <Award className="w-3.5 h-3.5" />
                                         <span>Assigned Automatically by Batch</span>
                                     </div>
                                     <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight mb-3">

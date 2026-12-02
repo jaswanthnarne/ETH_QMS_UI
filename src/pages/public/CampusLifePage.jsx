@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, MotionConfig, AnimatePresence } from 'framer-motion';
 import {
-    Sparkles, Users, BookOpen, Cpu, Compass, CheckCircle2,
+    Users, BookOpen, Cpu, Compass, CheckCircle2,
     ArrowRight, Star, Clock, Award, MessageSquare, MapPin
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
@@ -173,10 +173,7 @@ const CampusLifePage = () => {
                         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
                             <div className="lg:col-span-7">
                                 <Reveal>
-                                    {/* <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs text-[12px] font-semibold text-slate-700 mb-5">
-                                        <Sparkles className="w-3.5 h-3.5 text-[#004AAD]" />
-                                        <span>Life at Ethnotech Academy</span>
-                                    </div> */}
+                                    {/* Badge hidden */}
                                 </Reveal>
 
                                 <Reveal delay={0.05}>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import axios from 'axios';
 import {
     Terminal, Play, Send, RotateCcw, CheckCircle2, XCircle, AlertTriangle,
-    Clock, Code2, Sparkles, ChevronLeft, ChevronRight, Lightbulb, Eye,
+    Clock, Code2, ChevronLeft, ChevronRight, Lightbulb, Eye,
     Search, Filter, Trophy, Lock, Cpu, Layers, Check, ArrowLeft, Building2,
     Briefcase, Flame, Award, ExternalLink, Maximize2, Minimize2, History,
     FileText, CheckSquare, Zap, Copy, Loader2, ArrowRight, BookOpen, CalendarCheck

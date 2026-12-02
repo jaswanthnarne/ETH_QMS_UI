@@ -3,7 +3,6 @@ import {
     Trophy,
     RotateCcw,
     Play,
-    Sparkles,
     Clock,
     CheckCircle,
     AlertCircle,

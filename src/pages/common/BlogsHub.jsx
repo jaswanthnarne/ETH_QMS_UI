@@ -18,7 +18,6 @@ import {
     Link as LinkIcon,
     Image as ImageIcon,
     Minus,
-    Sparkles,
     Search,
     School,
     Layers,

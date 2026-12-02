@@ -25,7 +25,6 @@ import {
     FileText,
     Bell,
     TrendingUp,
-    Sparkles,
 } from 'lucide-react';
 import { motion, MotionConfig, AnimatePresence } from 'framer-motion';
 import {
@@ -1046,7 +1045,7 @@ const StudentEntry = () => {
                                 {[
                                     { t: 'Learning beyond classrooms', d: 'Labs and projects, not just slides.', c: 'bg-sky-50 text-sky-700', b: 'border-sky-200 hover:border-sky-300', I: BookOpen },
                                     { t: 'A supportive community', d: 'Peers and mentors who help you through.', c: 'bg-emerald-50 text-emerald-700', b: 'border-emerald-200 hover:border-emerald-300', I: User },
-                                    { t: 'Events & opportunities', d: 'Hackathons, workshops and hiring drives.', c: 'bg-amber-50 text-amber-700', b: 'border-amber-200 hover:border-amber-300', I: Sparkles },
+                                    { t: 'Events & opportunities', d: 'Hackathons, workshops and hiring drives.', c: 'bg-amber-50 text-amber-700', b: 'border-amber-200 hover:border-amber-300', I: CalendarCheck },
                                     { t: 'Hands-on practice', d: 'Every concept followed by a test.', c: 'bg-violet-50 text-violet-700', b: 'border-violet-200 hover:border-violet-300', I: PenLine },
                                 ].map((p, i) => (
                                     <Reveal key={p.t} delay={i * 0.08}>

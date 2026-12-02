@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { io } from 'socket.io-client';
 import axios from 'axios';
-import { ShieldAlert, LogIn, Sparkles, MonitorX } from 'lucide-react';
+import { ShieldAlert, LogIn, MonitorX } from 'lucide-react';
 import useStudentAuthStore from '../../store/studentAuthStore';
 import useAuthStore from '../../store/authStore';
 
@@ -833,7 +833,7 @@ const SessionEnforcementGuard = () => {
 
                             {/* Doodle-Bordered Callout Box */}
                             <div className="bg-amber-50 border-2 border-slate-900 shadow-[3px_3px_0px_#0F172A] rounded-2xl p-4 flex items-start gap-3">
-                                <Sparkles size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                                <ShieldAlert size={18} className="text-amber-600 shrink-0 mt-0.5" />
                                 <p className="text-xs font-bold text-amber-950 leading-relaxed">
                                     {evictionModal.quote.subtext}
                                 </p>

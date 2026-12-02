@@ -24,7 +24,6 @@ import {
     BarChart3,
     LineChart as LineChartIcon,
     Layers,
-    Sparkles,
     ArrowUpRight,
 } from 'lucide-react';
 
@@ -394,7 +393,7 @@ const StudentScoreTrendChart = ({ attempts = [], loading = false, onViewHistory,
                             </span>
                         </div>
                         <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-                            <Sparkles size={18} />
+                            <Award size={18} />
                         </div>
                     </div>
                 </div>

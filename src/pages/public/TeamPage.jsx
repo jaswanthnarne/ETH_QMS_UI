@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Code2, GraduationCap, ShieldCheck, Briefcase, Sparkles, Users } from 'lucide-react';
+import { ArrowRight, Code2, GraduationCap, ShieldCheck, Briefcase, Users } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import TeamLanyardRail from '@/components/ui/team-lanyard-rail';
 
@@ -181,7 +181,7 @@ const TeamPage = () => {
                                         to="/features"
                                         className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-slate-50 border border-slate-200 px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all"
                                     >
-                                        <Sparkles size={15} className="text-[#004AAD]" />
+                                        <Briefcase size={15} className="text-[#004AAD]" />
                                         Explore Platform Features
                                     </Link>
                                 </div>

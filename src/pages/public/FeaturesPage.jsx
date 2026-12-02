@@ -13,7 +13,6 @@ import {
     Clock,
     ShieldCheck,
     Wifi,
-    Sparkles,
     Award,
     FileCheck2,
 } from 'lucide-react';

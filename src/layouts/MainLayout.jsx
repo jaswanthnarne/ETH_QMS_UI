@@ -12,6 +12,7 @@ import useAuthStore from '../store/authStore';
 import useStudentAuthStore from '../store/studentAuthStore';
 import useCollegeStore from '../store/collegeStore';
 import { useToastStore } from '../store/toastStore';
+import MentraChatbot from '../components/common/MentraChatbot';
 import axios from 'axios';
 
 const MainLayout = ({ children }) => {
@@ -598,6 +599,9 @@ const MainLayout = ({ children }) => {
                         </div>
                     </main>
                 </div>
+
+                {/* Global MENTRA Instant LMS Awareness Assistant */}
+                <MentraChatbot prefix={prefix} />
 
                 {/* Global Toasts Container */}
                 <div className="fixed top-5 right-5 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">

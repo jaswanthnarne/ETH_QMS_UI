@@ -17,8 +17,7 @@ import {
     Code2,
     Copy,
     Check,
-    HelpCircle,
-    Sparkles
+    HelpCircle
 } from 'lucide-react';
 import useStudentAuthStore from '../../store/studentAuthStore';
 
@@ -656,7 +655,7 @@ const StudentStudyMaterialTab = ({ student }) => {
                                     <div className="space-y-2 flex-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-white/15 border border-white/20">
-                                                <Sparkles size={12} />
+                                                <BookOpen size={12} />
                                                 {previewItem.module || 'Module Guide'} • Interactive Study Notes
                                             </span>
                                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-slate-900/25 border border-white/15 text-sky-100">

@@ -12,7 +12,6 @@ import {
     Smartphone,
     Lock,
     Award,
-    Sparkles,
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline, ProgressRing } from '../../components/landing/LandingFx';

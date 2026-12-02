@@ -4,7 +4,7 @@ import "swiper/css"
 import "swiper/css/effect-fade"
 import "swiper/css/pagination"
 import "swiper/css/navigation"
-import { SparklesIcon, ArrowRight, CheckCircle2 } from "lucide-react"
+import { ArrowRight, CheckCircle2 } from "lucide-react"
 import {
   Autoplay,
   EffectFade,
@@ -73,7 +73,7 @@ export const CardCarousel = ({
                   variant="outline"
                   className="w-fit mb-6 px-4 py-1.5 rounded-full border-slate-200 bg-white text-[10px] font-black uppercase tracking-[0.2em] text-[#5899B5] shadow-sm flex items-center gap-2"
                 >
-                  <SparklesIcon size={12} className="fill-blue-500" /> Professional Certification
+                  <CheckCircle2 size={12} className="text-[#5899B5]" /> Professional Certification
                 </Badge>
 
                 <div className="space-y-4">

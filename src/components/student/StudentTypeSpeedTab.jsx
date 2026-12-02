@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
     Keyboard, RotateCcw, Shuffle, ChevronLeft, ChevronRight,
-    Zap, Target, Clock, CheckCircle2, Sparkles, Terminal, Code2
+    Zap, Target, Clock, CheckCircle2, Terminal, Code2
 } from 'lucide-react';
 
 // ============================================================================
@@ -16,9 +16,6 @@ export const TypeSpeedCartoonSvg = ({ variant = 'header', className = 'w-60 h-32
                 <rect x="70" y="34" width="80" height="64" rx="14" fill="#FACC15" stroke="#1E293B" strokeWidth="2.2" />
                 <rect x="80" y="42" width="60" height="44" rx="10" fill="#FEF08A" stroke="#1E293B" strokeWidth="1.8" />
                 <text x="110" y="70" textAnchor="middle" fontSize="15" fontWeight="900" fill="#1E293B" fontFamily="monospace">GG WP</text>
-                {/* Sparkles */}
-                <path d="M42 36 l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z" fill="#34D399" stroke="#1E293B" strokeWidth="1.5" />
-                <path d="M180 36 l3 6 6 1-4.5 4 1 6-5.5-3-5.5 3 1-6-4.5-4 6-1z" fill="#38BDF8" stroke="#1E293B" strokeWidth="1.5" />
             </svg>
         );
     }
@@ -945,7 +942,7 @@ const StudentTypeSpeedTab = () => {
                             onClick={() => setSnippetIndex((i) => (i + 1) % snippets.length)}
                             className="px-5 py-2.5 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold cursor-pointer transition flex items-center gap-1.5 shadow-xs"
                         >
-                            <Sparkles size={14} /> Next Snippet →
+                            Next Snippet →
                         </button>
                     </div>
                 </div>

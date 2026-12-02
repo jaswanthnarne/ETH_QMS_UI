@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { motion, MotionConfig, AnimatePresence } from 'framer-motion';
 import {
     HelpCircle, Search, ChevronDown, KeyRound, Wifi, ShieldCheck,
-    CalendarCheck, ArrowRight, Mail, Phone, CheckCircle2, Sparkles
+    CalendarCheck, ArrowRight, Mail, Phone, CheckCircle2
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline } from '../../components/landing/LandingFx';
