@@ -45,6 +45,13 @@ const useCheatDetection = (onViolation, maxWarnings = 3, isActive = true, onIdle
             idleAlertTriggered.current = false;
         };
 
+        const getFullscreenElement = () =>
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement ||
+            null;
+
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'hidden') {
                 triggerViolation('tabSwitch');
@@ -52,7 +59,7 @@ const useCheatDetection = (onViolation, maxWarnings = 3, isActive = true, onIdle
         };
 
         const handleFullscreenChange = () => {
-            if (!document.fullscreenElement) {
+            if (!getFullscreenElement()) {
                 triggerViolation('fullScreen');
             }
         };
@@ -72,13 +79,47 @@ const useCheatDetection = (onViolation, maxWarnings = 3, isActive = true, onIdle
 
         const handleKeyDown = (e) => {
             recordActivity();
-            if ((e.ctrlKey || e.metaKey) && (e.key === 'c' || e.key === 'v' || e.key === 'x' || e.key === 'f')) {
+            const key = String(e.key || '');
+            const lower = key.toLowerCase();
+
+            // Prevent Escape / F11 from casually exiting fullscreen
+            if (key === 'Escape' || key === 'F11') {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            // Block Screenshot / Print / Snipping shortcuts
+            if (
+                key === 'PrintScreen' ||
+                ((e.metaKey || e.ctrlKey) && e.shiftKey && ['s', '3', '4', '5'].includes(lower)) ||
+                ((e.ctrlKey || e.metaKey) && ['p', 's', 'u'].includes(lower))
+            ) {
+                e.preventDefault();
+                try {
+                    navigator.clipboard?.writeText?.('').catch(() => {});
+                } catch {
+                    /* ignore */
+                }
+                triggerViolation('copyPaste');
+            }
+            if ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'f', 'a'].includes(lower)) {
                 e.preventDefault();
                 triggerViolation('copyPaste');
             }
-            if (e.key === 'F12' || (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C'))) {
+            if (key === 'F12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(lower))) {
                 e.preventDefault();
                 triggerViolation('devTools');
+            }
+        };
+
+        const handleKeyUp = (e) => {
+            if (e.key === 'PrintScreen') {
+                try {
+                    navigator.clipboard?.writeText?.('').catch(() => {});
+                } catch {
+                    /* ignore */
+                }
+                triggerViolation('copyPaste');
             }
         };
 
@@ -125,13 +166,27 @@ const useCheatDetection = (onViolation, maxWarnings = 3, isActive = true, onIdle
             }
         };
 
-        window.addEventListener('visibilitychange', handleVisibilityChange);
+        // Lock Escape key in supported Chromium browsers while fullscreen is active
+        try {
+            if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+                navigator.keyboard.lock(['Escape']).catch(() => {});
+            }
+        } catch {
+            /* ignore unsupported */
+        }
+
+        document.addEventListener('visibilitychange', handleVisibilityChange);
         document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+        document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+        document.addEventListener('MSFullscreenChange', handleFullscreenChange);
         window.addEventListener('blur', handleBlur);
         document.addEventListener('copy', handleCopyPaste);
+        document.addEventListener('cut', handleCopyPaste);
         document.addEventListener('paste', handleCopyPaste);
         document.addEventListener('contextmenu', handleContextMenu);
         document.addEventListener('keydown', handleKeyDown);
+        document.addEventListener('keyup', handleKeyUp);
         window.addEventListener('scroll', recordActivity);
         window.addEventListener('mousedown', recordActivity);
         window.addEventListener('touchstart', recordActivity);
@@ -141,13 +196,25 @@ const useCheatDetection = (onViolation, maxWarnings = 3, isActive = true, onIdle
             observer.disconnect();
             clearInterval(checkInterval);
             if (mouseTimeout) clearTimeout(mouseTimeout);
-            window.removeEventListener('visibilitychange', handleVisibilityChange);
+            try {
+                if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
+                    navigator.keyboard.unlock();
+                }
+            } catch {
+                /* ignore */
+            }
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
             document.removeEventListener('fullscreenchange', handleFullscreenChange);
+            document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+            document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
+            document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
             window.removeEventListener('blur', handleBlur);
             document.removeEventListener('copy', handleCopyPaste);
+            document.removeEventListener('cut', handleCopyPaste);
             document.removeEventListener('paste', handleCopyPaste);
             document.removeEventListener('contextmenu', handleContextMenu);
             document.removeEventListener('keydown', handleKeyDown);
+            document.removeEventListener('keyup', handleKeyUp);
             window.removeEventListener('scroll', recordActivity);
             window.removeEventListener('mousedown', recordActivity);
             window.removeEventListener('touchstart', recordActivity);

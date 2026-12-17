@@ -34,6 +34,7 @@ import StudentGamesTab from '../../components/student/StudentGamesTab';
 import StudentTypeSpeedTab from '../../components/student/StudentTypeSpeedTab';
 import StudentLockedInLabTab from '../../components/student/StudentLockedInLabTab';
 import StudentStudyMaterialTab from '../../components/student/StudentStudyMaterialTab';
+import StudentPracticeExamsTab from '../../components/student/StudentPracticeExamsTab';
 import BlogsHub from '../common/BlogsHub';
 import LanguageDescriptionHub from '../common/LanguageDescriptionHub';
 import AlgoPlayHub from '../common/AlgoPlayHub';
@@ -972,7 +973,9 @@ const StudentDashboard = () => {
             setActiveTab('bytebase');
         } else if (tab === 'algoplay') {
             setActiveTab('algoplay');
-        } else if (tab && ['dashboard', 'meta-batch', 'games', 'type-speed', 'locked-in', 'company-arena', 'study-material', 'bytebase', 'language-description', 'algoplay', 'blogs', 'profile', 'attendance', 'todo', 'security', 'placement', 'leaderboard'].includes(tab)) {
+        } else if (tab === 'practice-exams') {
+            setActiveTab('practice-exams');
+        } else if (tab && ['dashboard', 'meta-batch', 'games', 'type-speed', 'locked-in', 'company-arena', 'study-material', 'bytebase', 'language-description', 'algoplay', 'practice-exams', 'blogs', 'profile', 'attendance', 'todo', 'security', 'placement', 'leaderboard'].includes(tab)) {
             setActiveTab(tab);
         } else if (!tab) {
             setActiveTab('dashboard');
@@ -2127,6 +2130,7 @@ const StudentDashboard = () => {
                                     {[
                                         { label: 'Meta Batch', tab: 'meta-batch', icon: BookOpen },
                                         { label: 'Exam & History', tab: 'enter-exam', icon: FileText },
+                                        { label: 'Practice Exams', tab: 'practice-exams', icon: CheckCircle, isNew: true },
                                         { label: 'Code2Career', tab: 'company-arena', icon: Building2, isNew: true },
                                         { label: 'ByteBase', tab: 'bytebase', icon: Terminal, isNew: true },
                                         { label: 'AlgoPlay', tab: 'algoplay', icon: Terminal, isNew: true },
@@ -4256,6 +4260,12 @@ const StudentDashboard = () => {
             {
                 activeTab === 'algoplay' && (
                     <AlgoPlayHub isStudentView />
+                )
+            }
+
+            {
+                activeTab === 'practice-exams' && (
+                    <StudentPracticeExamsTab />
                 )
             }
         </div >

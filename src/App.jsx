@@ -39,6 +39,7 @@ import AuditLogs from './pages/admin/AuditLogs';
 import Leaderboard from './pages/admin/Leaderboard';
 import QuestionBank from './pages/admin/QuestionBank';
 import AdminCompanyArena from './pages/admin/AdminCompanyArena';
+import AdminPracticeExams from './pages/admin/AdminPracticeExams';
 import AdminTrainingLogs from './pages/admin/AdminTrainingLogs';
 import UsersPage from './pages/admin/Users';
 import CollegeContextWrapper from './components/CollegeContextWrapper';
@@ -250,6 +251,11 @@ function App() {
                         <MainLayout><AlgoPlayHub /></MainLayout>
                     </ProtectedRoute>
                 } />
+                <Route path="/admin/practice-exams" element={
+                    <ProtectedRoute allowedRoles={[...ALL_ADMINS, 'trainer']}>
+                        <MainLayout><AdminPracticeExams /></MainLayout>
+                    </ProtectedRoute>
+                } />
                 <Route path="/placement/dashboard" element={
                     <ProtectedRoute allowedRoles={['placement', 'super_admin', 'ops_admin']}>
                         <MainLayout><PlacementDashboard /></MainLayout>
@@ -293,6 +299,11 @@ function App() {
                     <Route path="admin/algoplay" element={
                         <ProtectedRoute allowedRoles={[...ALL_ADMINS, 'trainer']}>
                             <MainLayout><AlgoPlayHub /></MainLayout>
+                        </ProtectedRoute>
+                    } />
+                    <Route path="admin/practice-exams" element={
+                        <ProtectedRoute allowedRoles={[...ALL_ADMINS, 'trainer']}>
+                            <MainLayout><AdminPracticeExams /></MainLayout>
                         </ProtectedRoute>
                     } />
                     <Route path="overview" element={
@@ -463,6 +474,11 @@ function App() {
                 <Route path="/trainer/algoplay" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
                         <MainLayout><AlgoPlayHub /></MainLayout>
+                    </ProtectedRoute>
+                } />
+                <Route path="/trainer/practice-exams" element={
+                    <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
+                        <MainLayout><AdminPracticeExams /></MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/batches/:batchId" element={

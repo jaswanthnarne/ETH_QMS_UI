@@ -116,6 +116,7 @@ const buildNavPath = (role, target, prefix = '') => {
             dashboard: '/student/dashboard?tab=dashboard',
             attendance: '/student/dashboard?tab=attendance',
             exams: '/student/dashboard?tab=enter-exam',
+            'practice-exams': '/student/dashboard?tab=practice-exams',
             placements: '/student/dashboard?tab=placement',
             todo: '/student/dashboard?tab=todo',
             profile: '/student/dashboard?tab=profile',
@@ -137,6 +138,7 @@ const buildNavPath = (role, target, prefix = '') => {
             dashboard: '/dashboard',
             attendance: '/trainer/attendance',
             exams: '/trainer/exams',
+            'practice-exams': '/trainer/practice-exams',
             batches: '/trainer/batches',
             'study-material': '/trainer/study-materials',
             bytebase: '/trainer/bytebase',
@@ -151,6 +153,7 @@ const buildNavPath = (role, target, prefix = '') => {
         dashboard: `${prefix}/dashboard`,
         attendance: `${prefix}/admin/attendance`,
         exams: `${prefix}/admin/exams`,
+        'practice-exams': `${prefix}/admin/practice-exams`,
         placements: `${prefix}/placement/dashboard`,
         code2career: `${prefix}/admin/company-arena`,
         bytebase: `${prefix}/admin/bytebase`,
@@ -399,6 +402,15 @@ export const generateMentraResponse = (rawQuery, { context, role = 'student', pr
                 (r) => `${r.module || 'Session'}: ${r.topic || 'Class'} — ${String(r.status || '').toUpperCase()}`
             ),
             actions: [{ label: 'Open Attendance Tab', path: buildNavPath(role, 'attendance', prefix) }]
+        };
+    }
+
+    // 3.5 PRACTICE EXAMS (Demo, Aptitude, Soft Skills, Chapter-Wise)
+    if (/\b(practice exam|practice exams|practice test|aptitude|soft skills|demo exam|chapter wise|mock test)\b/.test(q)) {
+        return {
+            title: 'Practice Exams Arena',
+            text: 'Practice Exams is a dedicated self-paced assessment hub organized by categories (Demo, Aptitude, Soft Skills, Logical Reasoning, and Chapter-Wise drills) with timed practice, attempt limits, and instant solution reviews.',
+            actions: [{ label: 'Open Practice Exams', path: buildNavPath(role, 'practice-exams', prefix) }]
         };
     }
 

@@ -5,7 +5,7 @@ import { io } from 'socket.io-client';
 import {
     LayoutDashboard, School, BookOpen, Users, User, FileText, BarChart3,
     LogOut, Menu, X, Bell, ChevronDown, Search, Send, Globe, ArrowLeftRight, Trophy, ShieldCheck, Database, FileSpreadsheet,
-    CalendarCheck, Briefcase, Lock, CheckSquare, Gamepad2, Keyboard, Terminal, Building2, PenTool, Code2, Cpu
+    CalendarCheck, Briefcase, Lock, CheckSquare, Gamepad2, Keyboard, Terminal, Building2, PenTool, Code2, Cpu, ClipboardCheck
 } from 'lucide-react';
 import { SocketContext } from '../contexts/SocketContext';
 import useAuthStore from '../store/authStore';
@@ -128,6 +128,7 @@ const MainLayout = ({ children }) => {
         { label: 'Dashboard', icon: LayoutDashboard, path: '/student/dashboard?tab=dashboard' },
         { label: 'Meta Batch', icon: Users, path: '/student/dashboard?tab=meta-batch' },
         { label: 'Exam', icon: FileText, path: '/student/dashboard?tab=enter-exam' },
+        { label: 'Practice Exams', icon: ClipboardCheck, path: '/student/dashboard?tab=practice-exams', isNew: true },
         { label: 'Code2Career', icon: Building2, path: '/student/dashboard?tab=company-arena', isNew: true },
         { label: 'Placements', icon: Briefcase, path: '/student/dashboard?tab=placement' },
         { label: 'Attendance', icon: CalendarCheck, path: '/student/dashboard?tab=attendance' },
@@ -144,6 +145,7 @@ const MainLayout = ({ children }) => {
         { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
         { label: 'Search User', icon: Search, path: '/trainer/search-user' },
         { label: 'Exams', icon: FileText, path: '/trainer/exams' },
+        { label: 'Practice Exams', icon: ClipboardCheck, path: '/trainer/practice-exams', isNew: true },
         { label: 'Courses', icon: BookOpen, path: '/trainer/courses' },
         { label: 'My Batches', icon: Users, path: '/trainer/batches' },
         { label: 'Study Materials', icon: FileSpreadsheet, path: '/trainer/study-materials' },
@@ -170,6 +172,7 @@ const MainLayout = ({ children }) => {
         { label: 'Colleges', icon: School, path: '/admin/colleges' },
         { label: 'Courses', icon: BookOpen, path: '/admin/courses' },
         { label: 'Exams', icon: FileText, path: '/admin/exams' },
+        { label: 'Practice Exams', icon: ClipboardCheck, path: '/admin/practice-exams', isNew: true },
         { label: 'Question Bank', icon: Database, path: '/admin/question-bank' },
         ...(['super_admin', 'ops_admin', 'ast_ops_admin'].includes(user?.role) ? [{ label: 'Code2Career', icon: Terminal, path: '/admin/company-arena', isNew: true }] : []),
         { label: 'Allotments & Live Keys', icon: Send, path: '/admin/allotments' },
@@ -192,6 +195,7 @@ const MainLayout = ({ children }) => {
         { label: 'Courses', icon: BookOpen, path: `${prefix}/admin/courses` },
         { label: 'Batches & Students', icon: Users, path: `${prefix}/admin/batches` },
         { label: 'Exams', icon: FileText, path: `${prefix}/admin/exams` },
+        { label: 'Practice Exams', icon: ClipboardCheck, path: `${prefix}/admin/practice-exams`, isNew: true },
         { label: 'Question Bank', icon: Database, path: `${prefix}/admin/question-bank` },
         ...(['super_admin', 'ops_admin', 'ast_ops_admin'].includes(user?.role) ? [{ label: 'Code2Career', icon: Terminal, path: `${prefix}/admin/company-arena`, isNew: true }] : []),
         { label: 'Allotments & Live Keys', icon: Send, path: `${prefix}/admin/allotments` },

@@ -65,8 +65,27 @@ const MentraChatbot = ({ prefix = '' }) => {
     const { user, token: staffToken } = useAuthStore();
     const { student, token: studentToken } = useStudentAuthStore();
 
-    // Strict Exam-Page Protection: NEVER show or open MENTRA when an exam is started / active
+    // Strict Exam-Page Protection: NEVER show or open MENTRA when an exam (official or practice) is active
+    const [isPracticeExamActive, setIsPracticeExamActive] = useState(() => {
+        try {
+            return sessionStorage.getItem('eth_practice_exam_active') === '1';
+        } catch {
+            return false;
+        }
+    });
+
+    useEffect(() => {
+        const onPracticeToggle = (e) => {
+            const active = Boolean(e?.detail?.active);
+            setIsPracticeExamActive(active);
+            if (active) setIsOpen(false);
+        };
+        window.addEventListener('ethnotech:practice-exam-state', onPracticeToggle);
+        return () => window.removeEventListener('ethnotech:practice-exam-state', onPracticeToggle);
+    }, []);
+
     const isExamRoute = useMemo(() => {
+        if (isPracticeExamActive) return true;
         const path = String(location.pathname || '').toLowerCase();
         const search = String(location.search || '').toLowerCase();
         return (
@@ -77,7 +96,7 @@ const MentraChatbot = ({ prefix = '' }) => {
             path.includes('/live-exam') ||
             search.includes('exammode=true')
         );
-    }, [location.pathname, location.search]);
+    }, [location.pathname, location.search, isPracticeExamActive]);
 
     const isStudent = Boolean(student);
     const activeRole = isStudent ? 'student' : user?.role || 'student';

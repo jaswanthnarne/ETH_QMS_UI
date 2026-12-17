@@ -30,9 +30,12 @@ import {
     Megaphone,
     Video,
     Mic,
-    Monitor
+    Monitor,
+    Maximize2
 } from 'lucide-react';
 import axios from 'axios';
+import ExamCodingWorkspace from '../components/exam/ExamCodingWorkspace';
+import { getLanguageLabel } from '../utils/codingLanguages';
 import { io } from 'socket.io-client';
 import useCheatDetection from '../hooks/useCheatDetection';
 import { ConfirmModal, AlertModal } from '../components/Modals';
@@ -185,13 +188,83 @@ const StudentExam = () => {
         }
     }, [currentQuestion, questions]);
 
-    // Mock proctoring states
+    // Mock proctoring & strict fullscreen enforcement states
     const [isWebcamActive, setIsWebcamActive] = useState(false);
     const [isMicActive, setIsMicActive] = useState(false);
     const [isScreenActive, setIsScreenActive] = useState(false);
+    const [mediaVerified, setMediaVerified] = useState(false);
     const [mediaError, setMediaError] = useState(null);
     const [requestingMedia, setRequestingMedia] = useState(false);
     const [showSightWarning, setShowSightWarning] = useState(false);
+    const [isFullscreenLocked, setIsFullscreenLocked] = useState(false);
+    const [reEnteringFullscreen, setReEnteringFullscreen] = useState(false);
+    const [fullscreenPromptError, setFullscreenPromptError] = useState('');
+
+    const isBrowserFullscreen = useCallback(() => {
+        return Boolean(
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+        );
+    }, []);
+
+    const enterBrowserFullscreen = useCallback(async () => {
+        try {
+            if (isBrowserFullscreen()) return true;
+            const el = document.documentElement;
+            if (el.requestFullscreen) {
+                try {
+                    await el.requestFullscreen({ navigationUI: 'hide' });
+                } catch {
+                    await el.requestFullscreen();
+                }
+            } else if (el.webkitRequestFullscreen) {
+                await el.webkitRequestFullscreen();
+            } else if (el.mozRequestFullScreen) {
+                await el.mozRequestFullScreen();
+            } else if (el.msRequestFullscreen) {
+                await el.msRequestFullscreen();
+            }
+            // Attempt Chromium Escape-key lock so a single Esc tap does not exit casually
+            try {
+                if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+                    navigator.keyboard.lock(['Escape']).catch(() => {});
+                }
+            } catch {
+                /* ignore unsupported browsers */
+            }
+            // Short micro-delay for Safari/WebKit to reflect fullscreenElement
+            await new Promise((r) => setTimeout(r, 60));
+            return isBrowserFullscreen();
+        } catch (err) {
+            console.error('Fullscreen request blocked:', err);
+            return false;
+        }
+    }, [isBrowserFullscreen]);
+
+    const exitBrowserFullscreen = useCallback(async () => {
+        try {
+            if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
+                navigator.keyboard.unlock();
+            }
+        } catch {
+            /* ignore */
+        }
+        try {
+            if (document.fullscreenElement && document.exitFullscreen) {
+                await document.exitFullscreen();
+            } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+                await document.webkitExitFullscreen();
+            } else if (document.mozFullScreenElement && document.mozCancelFullScreen) {
+                await document.mozCancelFullScreen();
+            } else if (document.msFullscreenElement && document.msExitFullscreen) {
+                await document.msExitFullscreen();
+            }
+        } catch {
+            /* ignore */
+        }
+    }, []);
 
     const webcamStreamRef = useRef(null);
     const micStreamRef = useRef(null);
@@ -226,17 +299,76 @@ const StudentExam = () => {
 
     // Exit fullscreen automatically once result view is shown
     useEffect(() => {
-        if (result && document.fullscreenElement && document.exitFullscreen) {
-            document.exitFullscreen().catch(() => {});
+        if (result) {
+            setIsFullscreenLocked(false);
+            exitBrowserFullscreen();
         }
-    }, [result]);
+    }, [result, exitBrowserFullscreen]);
+
+    // Continuous Mandatory Fullscreen Watchdog while exam is active
+    useEffect(() => {
+        const active = isStarted && hasEnteredEx && !result && !submitting;
+        if (!active) {
+            setIsFullscreenLocked(false);
+            return;
+        }
+
+        const syncFullscreenState = () => {
+            const inFs = isBrowserFullscreen();
+            setIsFullscreenLocked(!inFs);
+            if (inFs) {
+                setFullscreenPromptError('');
+                try {
+                    if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
+                        navigator.keyboard.lock(['Escape']).catch(() => {});
+                    }
+                } catch {
+                    /* ignore */
+                }
+            }
+        };
+
+        // Check immediately on entering active exam
+        syncFullscreenState();
+
+        const watchdog = setInterval(syncFullscreenState, 1000);
+        document.addEventListener('fullscreenchange', syncFullscreenState);
+        document.addEventListener('webkitfullscreenchange', syncFullscreenState);
+        document.addEventListener('mozfullscreenchange', syncFullscreenState);
+        document.addEventListener('MSFullscreenChange', syncFullscreenState);
+        window.addEventListener('resize', syncFullscreenState);
+
+        return () => {
+            clearInterval(watchdog);
+            document.removeEventListener('fullscreenchange', syncFullscreenState);
+            document.removeEventListener('webkitfullscreenchange', syncFullscreenState);
+            document.removeEventListener('mozfullscreenchange', syncFullscreenState);
+            document.removeEventListener('MSFullscreenChange', syncFullscreenState);
+            window.removeEventListener('resize', syncFullscreenState);
+        };
+    }, [isStarted, hasEnteredEx, result, submitting, isBrowserFullscreen]);
+
+    const handleReEnterFullscreen = async () => {
+        setReEnteringFullscreen(true);
+        setFullscreenPromptError('');
+        const ok = await enterBrowserFullscreen();
+        setReEnteringFullscreen(false);
+        if (ok) {
+            setIsFullscreenLocked(false);
+            if (showWarning?.type === 'fullScreen') {
+                setShowWarning(null);
+            }
+        } else {
+            setFullscreenPromptError('Your browser blocked fullscreen. Please click the button again (or press F11) to unlock the exam.');
+        }
+    };
 
     const handleStartExam = async () => {
         setMediaError(null);
+        setFullscreenPromptError('');
         setRequestingMedia(true);
 
         let localWebcamStream = null;
-        let localMicStream = null;
         let localScreenStream = null;
 
         try {
@@ -244,46 +376,54 @@ const StudentExam = () => {
             const needsMic = exam?.settings?.requireMic;
             const needsScreen = exam?.settings?.requireScreenshare;
 
-            if (needsWebcam || needsMic) {
-                localWebcamStream = await navigator.mediaDevices.getUserMedia({
-                    video: needsWebcam ? { width: 320, height: 240 } : false,
-                    audio: needsMic ? true : false
-                });
+            // Step 1: Request required proctoring devices (skip if already verified)
+            if (!mediaVerified) {
+                if (needsWebcam || needsMic) {
+                    localWebcamStream = await navigator.mediaDevices.getUserMedia({
+                        video: needsWebcam ? { width: 320, height: 240 } : false,
+                        audio: needsMic ? true : false
+                    });
 
-                if (needsWebcam) {
-                    webcamStreamRef.current = localWebcamStream;
-                    setIsWebcamActive(true);
+                    if (needsWebcam) {
+                        webcamStreamRef.current = localWebcamStream;
+                        setIsWebcamActive(true);
+                    }
+                    if (needsMic) {
+                        micStreamRef.current = localWebcamStream;
+                        setIsMicActive(true);
+                    }
                 }
-                if (needsMic) {
-                    micStreamRef.current = localWebcamStream;
-                    setIsMicActive(true);
+
+                if (needsScreen) {
+                    localScreenStream = await navigator.mediaDevices.getDisplayMedia({
+                        video: true,
+                        audio: false
+                    });
+                    screenStreamRef.current = localScreenStream;
+                    setIsScreenActive(true);
+
+                    // Listen for manual screenshare stop from browser bar
+                    localScreenStream.getVideoTracks()[0].onended = () => {
+                        setIsScreenActive(false);
+                        triggerViolation('screenshareStopped', 1);
+                    };
+                }
+
+                if (needsWebcam || needsMic || needsScreen) {
+                    setMediaVerified(true);
                 }
             }
 
-            if (needsScreen) {
-                localScreenStream = await navigator.mediaDevices.getDisplayMedia({
-                    video: true,
-                    audio: false
-                });
-                screenStreamRef.current = localScreenStream;
-                setIsScreenActive(true);
-
-                // Listen for manual screenshare stop from browser bar
-                localScreenStream.getVideoTracks()[0].onended = () => {
-                    setIsScreenActive(false);
-                    triggerViolation('screenshareStopped', 1);
-                };
+            // Step 2: Mandatory Fullscreen Gate — exam CANNOT open until browser enters fullscreen
+            const enteredFs = await enterBrowserFullscreen();
+            if (!enteredFs) {
+                setMediaError(
+                    'Mandatory Fullscreen Required: Please click "Enter Fullscreen & Begin" once more so your browser can lock into Fullscreen mode.'
+                );
+                return;
             }
 
-            // Request fullscreen
-            try {
-                if (document.documentElement.requestFullscreen) {
-                    await document.documentElement.requestFullscreen();
-                }
-            } catch (err) {
-                console.error("Fullscreen failed:", err);
-            }
-
+            setIsFullscreenLocked(false);
             setHasEnteredEx(true);
         } catch (err) {
             console.error("Proctoring setup error:", err);
@@ -1749,7 +1889,69 @@ const StudentExam = () => {
                                                 </div>
                                             </div>
                                             <div className="px-5 py-4 border-t border-slate-100">
-                                                {q.options && q.options.length > 0 ? (
+                                                 {q.type === 'coding' ? (() => {
+                                                    let parsedCode = '';
+                                                    let parsedLang = q.codingEvaluation?.language || 'python';
+                                                    const rawAns = studentAns[0];
+                                                    if (typeof rawAns === 'string' && rawAns.trim().startsWith('{')) {
+                                                        try {
+                                                            const p = JSON.parse(rawAns);
+                                                            parsedCode = p.code || '';
+                                                            if (p.language) parsedLang = p.language;
+                                                        } catch {
+                                                            parsedCode = rawAns;
+                                                        }
+                                                    } else if (typeof rawAns === 'string') {
+                                                        parsedCode = rawAns;
+                                                    }
+                                                    return (
+                                                        <div className="space-y-3">
+                                                            {q.codingMeta?.title && (
+                                                                <div className="text-sm font-semibold text-slate-900">
+                                                                    {q.codingMeta.title}
+                                                                </div>
+                                                            )}
+                                                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                                <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-mono font-medium">
+                                                                    Language: {getLanguageLabel(parsedLang)}
+                                                                </span>
+                                                                {q.codingEvaluation && (
+                                                                    <span className={`px-2.5 py-1 rounded-md font-mono font-semibold ${
+                                                                        q.codingEvaluation.status === 'Accepted'
+                                                                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                                                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                                                    }`}>
+                                                                        {q.codingEvaluation.status} • {q.codingEvaluation.passedCount}/{q.codingEvaluation.totalCount} Test Cases Passed ({q.marksObtained}/{q.points} pts)
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div>
+                                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
+                                                                    Your Submitted Code
+                                                                </span>
+                                                                <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 font-mono text-xs overflow-x-auto max-h-56 whitespace-pre-wrap">
+                                                                    {parsedCode || '// No code submitted'}
+                                                                </pre>
+                                                            </div>
+                                                            {q.codingMeta?.explanation && (
+                                                                <div className="p-3 rounded-xl bg-[#5899B5]/10 border border-[#5899B5]/25 text-xs text-slate-700 leading-relaxed">
+                                                                    <span className="font-semibold text-[#3D7690]">Explanation: </span>
+                                                                    {q.codingMeta.explanation}
+                                                                </div>
+                                                            )}
+                                                            {q.codingMeta?.referenceSolution && (
+                                                                <details className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 text-xs">
+                                                                    <summary className="font-semibold text-emerald-800 cursor-pointer select-none">
+                                                                        View Reference Correct Solution ({getLanguageLabel(parsedLang)})
+                                                                    </summary>
+                                                                    <pre className="mt-2 p-3 rounded-lg bg-slate-900 text-emerald-200 font-mono text-xs overflow-x-auto max-h-56 whitespace-pre-wrap">
+                                                                        {q.codingMeta.referenceSolution}
+                                                                    </pre>
+                                                                </details>
+                                                            )}
+                                                        </div>
+                                                    );
+                                                })() : q.options && q.options.length > 0 ? (
                                                     <div className="space-y-2">
                                                         {q.options.map((opt, oi) => {
                                                             const isCorrectOpt = correctAns.includes(opt);
@@ -1978,16 +2180,20 @@ const StudentExam = () => {
                     <button
                         onClick={handleStartExam}
                         disabled={requestingMedia}
-                        className="w-full bg-[#5899B5] hover:bg-[#3D7690] text-white py-4 rounded-xl font-bold shadow-lg shadow-blue-500/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-75"
+                        className="w-full bg-[#5899B5] hover:bg-[#3D7690] text-white py-4 rounded-xl font-bold shadow-lg shadow-blue-500/10 active:scale-[0.98] transition-all flex items-center justify-center gap-2 disabled:opacity-75 cursor-pointer"
                     >
                         {requestingMedia ? (
                             <>
                                 <Loader2 className="animate-spin" size={18} />
                                 Configuring Secure Stream...
                             </>
+                        ) : mediaVerified ? (
+                            <>
+                                <Maximize2 size={17} /> Permissions Ready — Enter Fullscreen &amp; Begin <ArrowRight size={18} />
+                            </>
                         ) : (
                             <>
-                                Enter Fullscreen & Begin <ArrowRight size={18} />
+                                <Maximize2 size={17} /> Enter Fullscreen &amp; Begin <ArrowRight size={18} />
                             </>
                         )}
                     </button>
@@ -2011,6 +2217,51 @@ const StudentExam = () => {
 
     return (
         <div className="min-h-screen bg-[#f8f9fb] flex flex-col overflow-hidden select-none relative" style={{ fontFamily: "'Inter', sans-serif" }}>
+            {/* UN-DISMISSABLE MANDATORY FULLSCREEN ENFORCEMENT CURTAIN */}
+            {isFullscreenLocked && !result && !submitting && (
+                <div className="fixed inset-0 z-[140] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-6">
+                    <div className="bg-white max-w-md w-full rounded-3xl border-2 border-rose-300 p-8 sm:p-9 text-center space-y-5 shadow-2xl">
+                        <div className="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+                            <Maximize2 size={30} />
+                        </div>
+
+                        <div className="space-y-2">
+                            <span className="inline-block px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-mono font-semibold uppercase tracking-wider">
+                                Mandatory Fullscreen Enforced • Exit {warnings.fullScreen} / 3
+                            </span>
+                            <h2 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
+                                Fullscreen Mode Required
+                            </h2>
+                            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                                You exited fullscreen mode. The exam questions are hidden and locked until you return to fullscreen. Reaching <span className="font-semibold text-rose-600">3 fullscreen exits</span> will automatically submit your assessment.
+                            </p>
+                        </div>
+
+                        {fullscreenPromptError && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-medium">
+                                {fullscreenPromptError}
+                            </div>
+                        )}
+
+                        <button
+                            type="button"
+                            disabled={reEnteringFullscreen}
+                            onClick={handleReEnterFullscreen}
+                            className="w-full py-3.5 px-5 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] disabled:opacity-60 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md transition cursor-pointer"
+                        >
+                            {reEnteringFullscreen ? (
+                                <Loader2 size={16} className="animate-spin" />
+                            ) : (
+                                <Maximize2 size={16} />
+                            )}
+                            {reEnteringFullscreen ? 'Entering Fullscreen...' : 'Re-Enter Fullscreen & Continue Exam'}
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            {/* Exam Content Wrapper — Blurred & Locked Whenever Out of Fullscreen */}
+            <div className={`flex flex-col flex-1 min-h-screen transition-all duration-200 ${isFullscreenLocked ? 'blur-xl opacity-0 pointer-events-none select-none' : ''}`}>
             {/* Full-Page Anti-Cheating USN Watermark Background */}
             <div
                 aria-hidden="true"
@@ -2322,23 +2573,11 @@ const StudentExam = () => {
 
                             <div className="grid grid-cols-1 gap-4 max-w-4xl">
                                 {currentQ?.type === 'coding' ? (
-                                    <div className="flex flex-col h-[350px] border border-slate-700 bg-[#1e1e1e] rounded-2xl overflow-hidden shadow-xl w-full">
-                                        <div className="flex justify-between items-center bg-[#2d2d2d] px-4 py-3 border-b border-black/40 shadow-sm">
-                                            <div className="flex gap-2">
-                                                <div className="w-3 h-3 rounded-full bg-rose-500 shadow-inner" />
-                                                <div className="w-3 h-3 rounded-full bg-amber-500 shadow-inner" />
-                                                <div className="w-3 h-3 rounded-full bg-emerald-500 shadow-inner" />
-                                            </div>
-                                            <span className="text-[10px] font-mono text-slate-400 font-bold uppercase tracking-widest">{currentQ.codingDetails?.language || 'JavaScript'} Engine</span>
-                                        </div>
-                                        <textarea
-                                            spellCheck={false}
-                                            value={answers[currentQ.id] || currentQ.codingDetails?.initialCode || ''}
-                                            onChange={(e) => handleAnswerChange(currentQ.id, e.target.value)}
-                                            className="flex-1 w-full bg-transparent text-[#d4d4d4] font-mono text-[14px] p-6 outline-none resize-none leading-relaxed placeholder:text-slate-600 focus:ring-0 focus:outline-none focus:bg-[#1a1a1a] transition-colors"
-                                            placeholder="// Write your solution here..."
-                                        />
-                                    </div>
+                                    <ExamCodingWorkspace
+                                        question={currentQ}
+                                        savedValue={answers[currentQ.id]}
+                                        onChange={handleAnswerChange}
+                                    />
                                 ) : currentQ?.type === 'descriptive' ? (
                                     <textarea
                                         value={answers[currentQ.id] || ''}
@@ -2605,8 +2844,9 @@ const StudentExam = () => {
                     </div>
                 </div>
             </div>
+            </div>
 
-            {showWarning && (
+            {showWarning && !isFullscreenLocked && (
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-6 animate-in fade-in" style={{ fontFamily: "'Inter', sans-serif" }}>
                     <div className="bg-white max-w-sm w-full p-10 rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border-t-[6px] border-rose-500 text-center relative overflow-hidden">
                         <div className="absolute top-0 right-0 p-8 opacity-5"><AlertTriangle size={120} className="text-rose-500" /></div>
@@ -2625,11 +2865,16 @@ const StudentExam = () => {
                             </p>
                         </div>
                         <button
-                            onClick={() => {
-                                if (showWarning.type === 'fullScreen') document.documentElement.requestFullscreen();
+                            onClick={async () => {
+                                if (!isBrowserFullscreen()) {
+                                    const ok = await enterBrowserFullscreen();
+                                    if (!ok) {
+                                        setIsFullscreenLocked(true);
+                                    }
+                                }
                                 setShowWarning(null);
                             }}
-                            className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-sm shadow-md active:scale-[0.98] transition-all relative z-10"
+                            className="w-full py-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-sm shadow-md active:scale-[0.98] transition-all relative z-10 cursor-pointer"
                         >
                             Acknowledge & Return
                         </button>
@@ -2744,7 +2989,7 @@ const StudentExam = () => {
             )}
 
             {/* ========== FLOATING CHAT BUBBLE ========== */}
-            {!result && !submitting && (
+            {!result && !submitting && !isFullscreenLocked && (
                 <>
                     {/* Chat Toggle Button */}
                     {!chatOpen && (

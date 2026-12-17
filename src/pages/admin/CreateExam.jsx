@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Loader2, Clock, Target, Send, AlertCircle, ChevronDown, Bot, FileSpreadsheet, Upload, Download, X, Database, Users, Video, Mic, Monitor, ShieldAlert, CheckSquare, FileText } from 'lucide-react';
+import { Plus, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Loader2, Clock, Target, Send, AlertCircle, ChevronDown, Bot, FileSpreadsheet, Upload, Download, X, Database, Users, Video, Mic, Monitor, ShieldAlert, CheckSquare, FileText, Code2, Globe, SlidersHorizontal } from 'lucide-react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import useAuthStore from '../../store/authStore';
 import useCollegeStore from '../../store/collegeStore';
 import { ConfirmModal, AlertModal, AIUploadModal } from '../../components/Modals';
+import CodingSectionStudio from '../../components/admin/CodingSectionStudio';
+import { ALL_LANGUAGE_IDS, DEFAULT_STARTER_CODES, createDefaultCodingDetails } from '../../utils/codingLanguages';
 
 const QUESTION_TYPES = [
     { id: 'single_correct', label: 'Single Correct', description: 'One correct answer from multiple options' },
@@ -14,15 +16,16 @@ const QUESTION_TYPES = [
     { id: 'numeric', label: 'Numeric', description: 'Numeric value as the answer' },
 ];
 
-const getDefaultQuestion = (type = 'single_correct') => ({
+const getDefaultQuestion = (type = 'single_correct', codingPolicy = null) => ({
     id: Date.now() + Math.random(),
     type,
     text: '',
-    options: type === 'true_false' ? ['True', 'False'] : type === 'fill_blank' || type === 'numeric' ? [] : ['', '', '', ''],
+    options: type === 'true_false' ? ['True', 'False'] : (type === 'fill_blank' || type === 'numeric' || type === 'coding') ? [] : ['', '', '', ''],
     correctAnswer: '',
     correctAnswers: [],
-    marks: 5,
-    sectionIndex: 0
+    marks: type === 'coding' ? 10 : 5,
+    sectionIndex: 0,
+    ...(type === 'coding' ? { codingDetails: createDefaultCodingDetails(codingPolicy) } : {})
 });
 
 const QuestionEditor = ({ question, index, onChange, onRemove, total, sections, enableSections }) => {
@@ -32,8 +35,12 @@ const QuestionEditor = ({ question, index, onChange, onRemove, total, sections, 
     const handleTypeChange = (newType) => {
         const updated = { ...q, type: newType, correctAnswer: '', correctAnswers: [] };
         if (newType === 'true_false') updated.options = ['True', 'False'];
-        else if (newType === 'fill_blank' || newType === 'numeric') updated.options = [];
+        else if (newType === 'fill_blank' || newType === 'numeric' || newType === 'coding') updated.options = [];
         else if (q.options.length === 0 || newType !== q.type) updated.options = ['', '', '', ''];
+        if (newType === 'coding') {
+            updated.codingDetails = q.codingDetails || createDefaultCodingDetails();
+            if (!q.marks || q.marks === 5) updated.marks = 10;
+        }
         onChange(q.id, null, updated);
     };
 
@@ -63,6 +70,13 @@ const QuestionEditor = ({ question, index, onChange, onRemove, total, sections, 
     if (q.type === 'true_false' && !q.correctAnswer) errors.push('Select True or False');
     if (q.type === 'fill_blank' && !q.correctAnswer.trim()) errors.push('Enter the correct answer');
     if (q.type === 'numeric' && q.correctAnswer === '') errors.push('Enter the numeric answer');
+    if (q.type === 'coding') {
+        const validCases = (q.codingDetails?.testCases || []).filter(tc => String(tc.expectedOutput ?? '').trim() !== '');
+        if (validCases.length === 0) errors.push('Add at least one test case with expected output');
+        if (q.codingDetails?.languageMode === 'specific' && (!q.codingDetails?.allowedLanguages || q.codingDetails.allowedLanguages.length === 0)) {
+            errors.push('Select at least one allowed language');
+        }
+    }
 
     return (
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -109,8 +123,15 @@ const QuestionEditor = ({ question, index, onChange, onRemove, total, sections, 
 
                 {/* Question Text */}
                 <div>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">Question Text</label>
-                    <textarea className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none resize-none min-h-[70px]" placeholder="Enter your question here..." value={q.text} onChange={(e) => onChange(q.id, 'text', e.target.value)} />
+                    <label className="block text-sm font-medium text-slate-700 mb-1">
+                        {q.type === 'coding' ? 'Coding Problem Statement *' : 'Question Text'}
+                    </label>
+                    <textarea
+                        className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none resize-y min-h-[80px]"
+                        placeholder={q.type === 'coding' ? 'Describe the coding problem clearly, including what to read from stdin and print to stdout...' : 'Enter your question here...'}
+                        value={q.text}
+                        onChange={(e) => onChange(q.id, 'text', e.target.value)}
+                    />
                 </div>
 
                 {/* Options for MCQ types */}
@@ -230,6 +251,11 @@ const CreateExam = () => {
     });
 
     const [questions, setQuestions] = useState([getDefaultQuestion()]);
+    const [defaultCodingPolicy, setDefaultCodingPolicy] = useState({
+        languageMode: 'all',
+        allowedLanguages: [...ALL_LANGUAGE_IDS],
+        defaultLanguage: 'python'
+    });
 
     useEffect(() => {
         if (!token || !user) return;
@@ -301,7 +327,8 @@ const CreateExam = () => {
                         correctAnswer: q.type === 'multiple_correct' ? '' : q.correctAnswerText || (q.options?.choices?.find(c => c.isCorrect)?.text || ''),
                         correctAnswers: q.type === 'multiple_correct' ? q.options?.choices?.filter(c => c.isCorrect).map(c => c.text) : [],
                         marks: q.points,
-                        sectionIndex: q.sectionIndex || 0
+                        sectionIndex: q.sectionIndex || 0,
+                        ...(q.type === 'coding' ? { codingDetails: { ...createDefaultCodingDetails(), ...(q.codingDetails || {}) } } : {})
                     })));
                 }
             } catch (error) {
@@ -318,6 +345,20 @@ const CreateExam = () => {
         loadExam();
     }, [isEditing, id, token, navigate, user, redirectPath]);
 
+    const getActiveQuestionsForPublish = () => {
+        const mcqs = questions.filter((q) => q.type !== 'coding');
+        const codings = questions.filter((q) => q.type === 'coding');
+        // If this is a pure Coding exam (only 1 untouched blank MCQ placeholder exists), exclude the blank placeholder automatically
+        const isOnlyBlankMcq =
+            codings.length > 0 &&
+            mcqs.length === 1 &&
+            !mcqs[0].text.trim() &&
+            !mcqs[0].correctAnswer &&
+            (!mcqs[0].correctAnswers || mcqs[0].correctAnswers.length === 0);
+        const effectiveMcqs = isOnlyBlankMcq ? [] : mcqs;
+        return { effectiveMcqs, codings, combined: [...effectiveMcqs, ...codings] };
+    };
+
     const validateAll = () => {
         const errs = [];
         if (!examData.title.trim()) errs.push('Exam title is required');
@@ -333,15 +374,31 @@ const CreateExam = () => {
             errs.push('Expiry date must be set after the scheduled start time');
         }
         if (!examData.passingPercentage || parseInt(examData.passingPercentage) <= 0 || parseInt(examData.passingPercentage) > 100) errs.push('Passing percentage must be between 1 and 100');
-        
-        questions.forEach((q, i) => {
-            if (!q.text.trim()) errs.push(`Q${i + 1}: Question text is required`);
-            if (q.type === 'single_correct') { if (q.options.some(o => !o.trim())) errs.push(`Q${i + 1}: All options must be filled`); if (!q.correctAnswer) errs.push(`Q${i + 1}: Select the correct answer`); }
-            if (q.type === 'multiple_correct') { if (q.options.some(o => !o.trim())) errs.push(`Q${i + 1}: All options must be filled`); if (!q.correctAnswers?.length) errs.push(`Q${i + 1}: Select at least one correct answer`); }
-            if (q.type === 'true_false' && !q.correctAnswer) errs.push(`Q${i + 1}: Select True or False`);
-            if (q.type === 'fill_blank' && !q.correctAnswer.trim()) errs.push(`Q${i + 1}: Enter the correct answer`);
-            if (q.type === 'numeric' && q.correctAnswer === '') errs.push(`Q${i + 1}: Enter the numeric answer`);
+
+        const { effectiveMcqs, codings, combined } = getActiveQuestionsForPublish();
+        if (combined.length === 0) {
+            errs.push('Add at least one MCQ or Coding question before publishing');
+        }
+
+        effectiveMcqs.forEach((q, i) => {
+            if (!q.text.trim()) errs.push(`MCQ Q${i + 1}: Question text is required`);
+            if (q.type === 'single_correct') { if (q.options.some(o => !o.trim())) errs.push(`MCQ Q${i + 1}: All options must be filled`); if (!q.correctAnswer) errs.push(`MCQ Q${i + 1}: Select the correct answer`); }
+            if (q.type === 'multiple_correct') { if (q.options.some(o => !o.trim())) errs.push(`MCQ Q${i + 1}: All options must be filled`); if (!q.correctAnswers?.length) errs.push(`MCQ Q${i + 1}: Select at least one correct answer`); }
+            if (q.type === 'true_false' && !q.correctAnswer) errs.push(`MCQ Q${i + 1}: Select True or False`);
+            if (q.type === 'fill_blank' && !q.correctAnswer.trim()) errs.push(`MCQ Q${i + 1}: Enter the correct answer`);
+            if (q.type === 'numeric' && q.correctAnswer === '') errs.push(`MCQ Q${i + 1}: Enter the numeric answer`);
         });
+
+        codings.forEach((q, i) => {
+            const label = q.codingDetails?.title?.trim() || `Coding Q${i + 1}`;
+            if (!q.text.trim()) errs.push(`${label}: Problem Description is required`);
+            const validCases = (q.codingDetails?.testCases || []).filter(tc => String(tc.expectedOutput ?? '').trim() !== '');
+            if (validCases.length === 0) errs.push(`${label}: Add at least one Public or Private test case with expected output`);
+            if (q.codingDetails?.languageMode === 'specific' && (!q.codingDetails?.allowedLanguages || q.codingDetails.allowedLanguages.length === 0)) {
+                errs.push(`${label}: Select at least one allowed programming language`);
+            }
+        });
+
         setValidationErrors(errs);
         return errs.length === 0;
     };
@@ -358,19 +415,52 @@ const CreateExam = () => {
         }
         setSubmitting(true);
         try {
-            const calculatedTotal = questions.reduce((acc, q) => acc + (parseInt(q.marks) || 0), 0);
+            const { effectiveMcqs, codings, combined } = getActiveQuestionsForPublish();
+            const calculatedTotal = combined.reduce((acc, q) => acc + (parseInt(q.marks) || 0), 0);
+
+            // Keep MCQ & Coding as cleanly separated exam sections when both exist
+            let finalSections = Array.isArray(examData.sections) ? [...examData.sections] : [];
+            let finalSettings = { ...(examData.settings || {}) };
+            let codingSectionIdx = 0;
+
+            if (effectiveMcqs.length > 0 && codings.length > 0) {
+                finalSettings.enableSections = true;
+                if (finalSections.length === 0) {
+                    finalSections = [
+                        { name: 'MCQ Section', description: 'Objective & Multiple Choice Questions', order: 0 },
+                        { name: 'Coding Section', description: 'Programming & Problem Solving', order: 1 }
+                    ];
+                    codingSectionIdx = 1;
+                } else {
+                    const existingCodeIdx = finalSections.findIndex((s) => /coding/i.test(s.name || ''));
+                    if (existingCodeIdx >= 0) {
+                        codingSectionIdx = existingCodeIdx;
+                    } else {
+                        codingSectionIdx = finalSections.length;
+                        finalSections.push({
+                            name: 'Coding Section',
+                            description: 'Programming & Problem Solving',
+                            order: codingSectionIdx
+                        });
+                    }
+                }
+            }
+
             const payload = { 
                 ...examData, 
+                sections: finalSections,
+                settings: finalSettings,
                 batches: selectedBatches, 
                 totalMarks: calculatedTotal, 
-                questions: questions.map(q => ({ 
+                questions: combined.map(q => ({ 
                     _id: typeof q.id === 'string' && q.id.length === 24 ? q.id : undefined,
                     type: q.type, 
                     text: q.text, 
                     options: q.options, 
                     correctAnswer: q.type === 'multiple_correct' ? JSON.stringify(q.correctAnswers) : q.correctAnswer, 
                     marks: q.marks,
-                    sectionIndex: q.sectionIndex || 0
+                    sectionIndex: q.type === 'coding' && effectiveMcqs.length > 0 ? codingSectionIdx : (q.sectionIndex || 0),
+                    ...(q.type === 'coding' ? { codingDetails: q.codingDetails } : {})
                 })) 
             };
 
@@ -431,7 +521,81 @@ const CreateExam = () => {
         }
     };
 
-    const addQuestion = (type = 'single_correct') => setQuestions([...questions, getDefaultQuestion(type)]);
+    const mcqQuestions = questions.filter((q) => q.type !== 'coding');
+    const codingQuestions = questions.filter((q) => q.type === 'coding');
+
+    const addQuestion = (type = 'single_correct') => setQuestions([...questions, getDefaultQuestion(type, defaultCodingPolicy)]);
+
+    const addCodingQuestionFromStudio = (preset = null) => {
+        const base = getDefaultQuestion('coding', defaultCodingPolicy);
+        if (preset) {
+            base.text = preset.text;
+            base.marks = 10;
+            base.codingDetails = {
+                ...base.codingDetails,
+                title: preset.title,
+                constraints: preset.constraints,
+                inputFormat: preset.inputFormat,
+                outputFormat: preset.outputFormat,
+                example: preset.example,
+                explanation: preset.explanation,
+                starterCodes: { ...DEFAULT_STARTER_CODES, ...preset.starterCodes },
+                solutionCodes: { ...(preset.solutionCodes || {}) },
+                testCases: preset.testCases.map((tc) => ({ ...tc }))
+            };
+        }
+        setQuestions((prev) => [...prev, base]);
+        return base;
+    };
+
+    const removeCodingQuestion = (idToRemove) => {
+        setQuestions((prev) => prev.filter((q) => q.id !== idToRemove));
+    };
+
+    const duplicateCodingQuestion = (idToDup) => {
+        const found = questions.find((q) => q.id === idToDup);
+        if (!found) return;
+        const clone = {
+            ...found,
+            id: Date.now() + Math.random(),
+            codingDetails: {
+                ...(found.codingDetails || createDefaultCodingDetails(defaultCodingPolicy)),
+                title: `${found.codingDetails?.title || 'Coding Problem'} (Copy)`,
+                starterCodes: { ...(found.codingDetails?.starterCodes || {}) },
+                solutionCodes: { ...(found.codingDetails?.solutionCodes || {}) },
+                testCases: (found.codingDetails?.testCases || []).map((tc) => ({ ...tc }))
+            }
+        };
+        setQuestions((prev) => [...prev, clone]);
+    };
+
+    const handleImportCodingQuestions = (importedList, replaceExisting) => {
+        setQuestions((prev) => {
+            const keptMcqs = prev.filter((q) => q.type !== 'coding');
+            const keptCoding = replaceExisting ? [] : prev.filter((q) => q.type === 'coding');
+            return [...keptMcqs, ...keptCoding, ...importedList];
+        });
+    };
+
+    const applyCodingPolicyToAll = (policy) => {
+        setQuestions((prev) =>
+            prev.map((q) => {
+                if (q.type !== 'coding') return q;
+                const nextAllowed = policy.languageMode === 'all' ? [...ALL_LANGUAGE_IDS] : [...policy.allowedLanguages];
+                const nextDefault = nextAllowed.includes(policy.defaultLanguage) ? policy.defaultLanguage : nextAllowed[0];
+                return {
+                    ...q,
+                    codingDetails: {
+                        ...(q.codingDetails || createDefaultCodingDetails()),
+                        languageMode: policy.languageMode,
+                        allowedLanguages: nextAllowed,
+                        defaultLanguage: nextDefault,
+                        language: nextDefault
+                    }
+                };
+            })
+        );
+    };
     const removeQuestion = (id) => { if (questions.length > 1) setQuestions(questions.filter(q => q.id !== id)); };
     const handleQuestionChange = (id, field, value) => {
         if (field === null) setQuestions(questions.map(q => q.id === id ? value : q));
@@ -596,12 +760,55 @@ const CreateExam = () => {
     };
 
     return (
-        <div className="max-w-4xl mx-auto space-y-8 pb-8">
-            {/* Header */}
-            <div className="flex justify-between items-center">
-                <div><h1 className="text-2xl font-bold text-slate-900">{isEditing ? 'Edit Exam' : 'Create New Exam'}</h1><p className="text-sm text-slate-500 mt-1">Step {step} of 3 — {step === 1 ? 'Basic Details' : step === 2 ? 'Questions' : 'Settings & Publish'}</p></div>
-                <div className="flex items-center gap-1">
-                    {[1, 2, 3].map(s => <div key={s} className={`w-8 h-1.5 rounded-full transition-colors ${step >= s ? 'bg-[#5899B5]' : 'bg-slate-200'}`} />)}
+        <div className={`${step === 3 ? 'max-w-6xl' : 'max-w-4xl'} mx-auto space-y-6 pb-8 transition-all duration-200`}>
+            {/* Header + Clickable 4-Step Section Stepper */}
+            <div className="space-y-4">
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                    <div>
+                        <h1 className="text-2xl font-bold text-slate-900">{isEditing ? 'Edit Exam' : 'Create New Exam'}</h1>
+                        <p className="text-sm text-slate-500 mt-1">
+                            Step {step} of 4 —{' '}
+                            {step === 1
+                                ? 'Basic Details'
+                                : step === 2
+                                  ? 'MCQ & Objective Section'
+                                  : step === 3
+                                    ? 'Coding Section Studio (Separate Page)'
+                                    : 'Settings & Publish'}
+                        </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        {[1, 2, 3, 4].map(s => (
+                            <div
+                                key={s}
+                                className={`w-8 h-1.5 rounded-full transition-colors ${step >= s ? 'bg-[#5899B5]' : 'bg-slate-200'}`}
+                            />
+                        ))}
+                    </div>
+                </div>
+
+                {/* Section Navigation Tabs */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-1.5 rounded-xl border border-slate-200">
+                    {[
+                        { num: 1, label: '1. Basic Details' },
+                        { num: 2, label: `2. MCQ Section (${mcqQuestions.length})` },
+                        { num: 3, label: `3. Coding Section (${codingQuestions.length})`, isCoding: true },
+                        { num: 4, label: '4. Settings & Publish' }
+                    ].map((tab) => (
+                        <button
+                            key={tab.num}
+                            type="button"
+                            onClick={() => setStep(tab.num)}
+                            className={`py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                                step === tab.num
+                                    ? 'bg-[#5899B5] text-white shadow-xs'
+                                    : 'text-slate-600 hover:bg-slate-50 hover:text-[#3D7690]'
+                            }`}
+                        >
+                            {tab.isCoding && <Code2 size={13} />}
+                            {tab.label}
+                        </button>
+                    ))}
                 </div>
             </div>
 
@@ -683,61 +890,126 @@ const CreateExam = () => {
                 </div>
             )}
 
-            {/* Step 2: Questions */}
+            {/* Step 2: MCQ & Objective Section */}
             {step === 2 && (
                 <div className="space-y-5">
-                    <div className="flex justify-between items-center bg-white rounded-xl border border-slate-200 p-5">
-                        <div><h3 className="text-lg font-bold text-slate-900">Questions</h3><p className="text-sm text-slate-500">{questions.length} question{questions.length !== 1 ? 's' : ''} added</p></div>
-                        <div className="flex items-center gap-3">
+                    <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 bg-white rounded-xl border border-slate-200 p-5">
+                        <div>
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5899B5]">
+                                Section A • Objective Assessment
+                            </span>
+                            <h3 className="text-lg font-bold text-slate-900">MCQ &amp; Objective Questions</h3>
+                            <p className="text-sm text-slate-500">
+                                {mcqQuestions.length} MCQ/objective question{mcqQuestions.length !== 1 ? 's' : ''} added • Coding questions live in their own separate Coding Section page.
+                            </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2.5">
                             <button 
                                 onClick={() => setShowAIOptions(true)} 
-                                className="flex items-center gap-2 px-4 py-2 border border-indigo-200 bg-indigo-50 text-indigo-600 text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-all"
+                                className="flex items-center gap-2 px-3.5 py-2 border border-indigo-200 bg-indigo-50 text-indigo-600 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-all cursor-pointer"
                             >
-                                <Bot size={16} /> AI OCR Magic
+                                <Bot size={15} /> AI OCR
                             </button>
                             <button
                                 onClick={() => setBulkImport(prev => ({ ...prev, open: true, result: null, file: null }))}
-                                className="flex items-center gap-2 px-4 py-2 border border-emerald-200 bg-emerald-50 text-emerald-700 text-sm font-semibold rounded-lg hover:bg-emerald-100 transition-all"
+                                className="flex items-center gap-2 px-3.5 py-2 border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-emerald-100 transition-all cursor-pointer"
                             >
-                                <FileSpreadsheet size={16} /> Excel Import
+                                <FileSpreadsheet size={15} /> Excel Import
                             </button>
                             <button
                                 onClick={() => { setBankOpen(true); fetchBankQuestions(); }}
-                                className="flex items-center gap-2 px-4 py-2 border border-violet-200 bg-violet-50 text-violet-600 text-sm font-semibold rounded-lg hover:bg-violet-100 transition-all"
+                                className="flex items-center gap-2 px-3.5 py-2 border border-violet-200 bg-violet-50 text-violet-600 text-xs sm:text-sm font-semibold rounded-lg hover:bg-violet-100 transition-all cursor-pointer"
                             >
-                                <Database size={16} /> Import from Bank
+                                <Database size={15} /> From Bank
                             </button>
-                            <button onClick={() => addQuestion('single_correct')} className="flex items-center gap-2 px-4 py-2 bg-[#5899B5] text-white text-sm font-semibold rounded-lg hover:bg-[#3D7690]"><Plus size={16} /> Add Question</button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (codingQuestions.length === 0) addCodingQuestionFromStudio(null);
+                                    setStep(3);
+                                }}
+                                className="flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer shadow-xs"
+                            >
+                                <Code2 size={16} className="text-[#7CC4E0]" /> Add Coding ({codingQuestions.length})
+                            </button>
+                            <button onClick={() => addQuestion('single_correct')} className="flex items-center gap-2 px-4 py-2 bg-[#5899B5] text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-[#3D7690] cursor-pointer"><Plus size={16} /> Add MCQ</button>
                         </div>
                     </div>
 
-                    {questions.map((q, i) => (
-                        <QuestionEditor 
-                            key={q.id} 
-                            question={q} 
-                            index={i} 
-                            onChange={handleQuestionChange} 
-                            onRemove={removeQuestion} 
-                            total={questions.length} 
-                            sections={examData.sections}
-                            enableSections={examData.settings?.enableSections}
-                        />
-                    ))}
+                    {mcqQuestions.length === 0 ? (
+                        <div className="bg-white rounded-xl border-2 border-dashed border-slate-200 p-10 text-center space-y-3">
+                            <p className="text-sm font-medium text-slate-700">No MCQ questions in this exam</p>
+                            <p className="text-xs text-slate-500">
+                                You can publish a Coding-only exam or add objective MCQ questions here.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => addQuestion('single_correct')}
+                                className="px-4 py-2 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold cursor-pointer"
+                            >
+                                + Add First MCQ Question
+                            </button>
+                        </div>
+                    ) : (
+                        mcqQuestions.map((q, i) => (
+                            <QuestionEditor 
+                                key={q.id} 
+                                question={q} 
+                                index={i} 
+                                onChange={handleQuestionChange} 
+                                onRemove={(idToRm) => {
+                                    if (mcqQuestions.length > 1 || codingQuestions.length > 0) {
+                                        setQuestions(questions.filter(item => item.id !== idToRm));
+                                    }
+                                }} 
+                                total={mcqQuestions.length} 
+                                sections={examData.sections}
+                                enableSections={examData.settings?.enableSections}
+                            />
+                        ))
+                    )}
 
                     {/* Quick add buttons */}
                     <div className="border-2 border-dashed border-slate-200 rounded-xl p-6 text-center">
-                        <p className="text-sm text-slate-500 mb-3">Add a question of specific type:</p>
+                        <p className="text-sm text-slate-500 mb-3">Add an objective question or jump to Coding Section:</p>
                         <div className="flex flex-wrap justify-center gap-2">
                             {QUESTION_TYPES.map(t => (
-                                <button key={t.id} onClick={() => addQuestion(t.id)} className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white hover:border-[#5899B5] hover:text-[#5899B5] transition-colors">{t.label}</button>
+                                <button key={t.id} onClick={() => addQuestion(t.id)} className="px-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-600 hover:bg-white hover:border-[#5899B5] hover:text-[#5899B5] transition-colors cursor-pointer">{t.label}</button>
                             ))}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (codingQuestions.length === 0) addCodingQuestionFromStudio(null);
+                                    setStep(3);
+                                }}
+                                className="px-4 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs font-semibold text-white hover:bg-slate-800 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            >
+                                <Code2 size={13} className="text-[#7CC4E0]" /> Open Coding Section Page →
+                            </button>
                         </div>
                     </div>
                 </div>
             )}
 
-            {/* Step 3: Settings & Publish */}
+            {/* Step 3: Dedicated Separate Coding Section Page */}
             {step === 3 && (
+                <CodingSectionStudio
+                    codingQuestions={codingQuestions}
+                    defaultCodingPolicy={defaultCodingPolicy}
+                    setDefaultCodingPolicy={setDefaultCodingPolicy}
+                    onAddCodingQuestion={addCodingQuestionFromStudio}
+                    onUpdateCodingQuestion={handleQuestionChange}
+                    onRemoveCodingQuestion={removeCodingQuestion}
+                    onDuplicateCodingQuestion={duplicateCodingQuestion}
+                    onApplyPolicyToAll={applyCodingPolicyToAll}
+                    onImportCodingQuestions={handleImportCodingQuestions}
+                    onBackToMcq={() => setStep(2)}
+                    token={token}
+                />
+            )}
+
+            {/* Step 4: Settings & Publish */}
+            {step === 4 && (
                 <div className="space-y-6">
                     <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
                         <h3 className="text-lg font-bold text-slate-900">Exam Preferences</h3>
@@ -960,28 +1232,50 @@ const CreateExam = () => {
             )}
 
                     {/* Summary */}
-                    <div className="bg-slate-50 rounded-xl border border-slate-200 p-6">
-                        <h3 className="text-lg font-bold text-slate-900 mb-4">Exam Summary</h3>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                            <div><span className="text-slate-500">Title</span><p className="font-semibold text-slate-900">{examData.title || '—'}</p></div>
-                            <div><span className="text-slate-500">Duration</span><p className="font-semibold text-slate-900">{examData.duration} min</p></div>
-                            <div><span className="text-slate-500">Total Marks</span><p className="font-semibold text-slate-900">{questions.reduce((acc, q) => acc + (parseInt(q.marks) || 0), 0)}</p></div>
-                            <div><span className="text-slate-500">Questions</span><p className="font-semibold text-slate-900">{questions.length}</p></div>
-                        </div>
-                        <div className="mt-4 flex flex-wrap gap-2">
-                            {questions.map((q, i) => { const t = QUESTION_TYPES.find(x => x.id === q.type); return <span key={q.id} className="px-2 py-1 bg-white border border-slate-200 rounded text-xs text-slate-500">Q{i + 1}: {t?.label}</span>; })}
-                        </div>
-                    </div>
+                    {(() => {
+                        const { effectiveMcqs, codings, combined } = getActiveQuestionsForPublish();
+                        const mcqMarks = effectiveMcqs.reduce((s, q) => s + (parseInt(q.marks) || 0), 0);
+                        const codingMarks = codings.reduce((s, q) => s + (parseInt(q.marks) || 0), 0);
+                        return (
+                            <div className="bg-slate-50 rounded-xl border border-slate-200 p-6 space-y-4">
+                                <h3 className="text-lg font-bold text-slate-900">Exam Summary</h3>
+                                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                                    <div><span className="text-slate-500">Title</span><p className="font-semibold text-slate-900">{examData.title || '—'}</p></div>
+                                    <div><span className="text-slate-500">Duration</span><p className="font-semibold text-slate-900">{examData.duration} min</p></div>
+                                    <div><span className="text-slate-500">Total Marks</span><p className="font-semibold text-slate-900">{mcqMarks + codingMarks}</p></div>
+                                    <div><span className="text-slate-500">Total Questions</span><p className="font-semibold text-slate-900">{combined.length}</p></div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                                    <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs">
+                                        <div>
+                                            <span className="font-semibold text-slate-800 block">Section A: MCQ &amp; Objective</span>
+                                            <span className="text-slate-500">{effectiveMcqs.length} questions • {mcqMarks} marks</span>
+                                        </div>
+                                        <button type="button" onClick={() => setStep(2)} className="text-[#3D7690] font-semibold hover:underline cursor-pointer">Edit</button>
+                                    </div>
+                                    <div className="p-3.5 rounded-xl bg-white border border-[#5899B5]/30 flex items-center justify-between text-xs">
+                                        <div>
+                                            <span className="font-semibold text-[#3D7690] flex items-center gap-1.5"><Code2 size={13} /> Section B: Coding</span>
+                                            <span className="text-slate-500">{codings.length} coding problem{codings.length !== 1 ? 's' : ''} • {codingMarks} marks</span>
+                                        </div>
+                                        <button type="button" onClick={() => setStep(3)} className="text-[#3D7690] font-semibold hover:underline cursor-pointer">Edit</button>
+                                    </div>
+                                </div>
+                            </div>
+                        );
+                    })()}
                 </div>
             )}
 
             {/* Navigation Bar */}
             <div className="flex justify-between items-center p-5 bg-white rounded-xl border border-slate-200 mt-8 shadow-sm">
-                <button disabled={step === 1} onClick={() => setStep(step - 1)} className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 disabled:opacity-0"><ChevronLeft size={16} /> Back</button>
-                {step < 3 ? (
-                    <button onClick={() => setStep(step + 1)} className="flex items-center gap-2 px-6 py-2.5 bg-[#5899B5] text-white rounded-lg text-sm font-semibold hover:bg-[#3D7690] transition-colors shadow-md active:scale-95">Next <ChevronRight size={16} /></button>
+                <button disabled={step === 1} onClick={() => setStep(step - 1)} className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 disabled:opacity-0 cursor-pointer"><ChevronLeft size={16} /> Back</button>
+                {step < 4 ? (
+                    <button onClick={() => setStep(step + 1)} className="flex items-center gap-2 px-6 py-2.5 bg-[#5899B5] text-white rounded-lg text-sm font-semibold hover:bg-[#3D7690] transition-colors shadow-md active:scale-95 cursor-pointer">
+                        {step === 2 ? 'Next: Coding Section' : step === 3 ? 'Next: Settings & Publish' : 'Next'} <ChevronRight size={16} />
+                    </button>
                 ) : (
-                    <button disabled={submitting} onClick={handlePublish} className="flex items-center gap-2 px-8 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-md active:scale-95">{submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} {submitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Exam'}</button>
+                    <button disabled={submitting} onClick={handlePublish} className="flex items-center gap-2 px-8 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-md active:scale-95 cursor-pointer">{submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} {submitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Exam'}</button>
                 )}
             </div>
 
