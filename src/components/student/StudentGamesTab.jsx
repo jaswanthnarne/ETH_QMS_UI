@@ -340,7 +340,9 @@ const SpeedMathBlitzGame = ({ onSaveHighScore, highScore }) => {
                     </div>
                     <div>
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Streak</span>
-                        <span className="text-xl font-bold text-amber-600">{streak}🔥</span>
+                        <span className="text-xl font-bold text-amber-600 inline-flex items-center gap-1">
+                            {streak} <Zap size={16} className="text-amber-500" />
+                        </span>
                     </div>
                     <div>
                         <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Best Score</span>
@@ -1518,8 +1520,8 @@ const StudentGamesTab = ({ student }) => {
                         <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-blue-50 text-[#5899B5] border border-blue-100">
                             Student Skill Arcade
                         </span>
-                        <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-100">
-                            “My Brain Is Not Braining” Mode ⚡
+                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-100">
+                            “My Brain Is Not Braining” Mode <Zap size={12} />
                         </span>
                         <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-100">
                             Total Best Score: {totalArcadePoints} pts

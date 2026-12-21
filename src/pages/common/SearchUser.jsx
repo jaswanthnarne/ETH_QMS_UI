@@ -17,11 +17,18 @@ import {
     Loader2,
     CheckCircle2,
     XCircle,
-    FileText
+    FileText,
+    Eye,
+    Download,
+    Activity,
+    Code2,
+    BookOpen
 } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import useCollegeStore from '../../store/collegeStore';
 import { AlertModal } from '../../components/Modals';
+import AttemptScriptModal from '../../components/common/AttemptScriptModal';
+import UserActivityTab from '../../components/common/UserActivityTab';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -96,6 +103,9 @@ const SearchUser = () => {
     const [selectedEntity, setSelectedEntity] = useState(null);
     const [profileData, setProfileData] = useState(null);
     const [profileLoading, setProfileLoading] = useState(false);
+    const [profileTab, setProfileTab] = useState('overview'); // 'overview' | 'submissions' | 'activity'
+    const [scriptModal, setScriptModal] = useState({ open: false, attemptId: null, kind: 'exam' });
+    const [downloadingAttemptId, setDownloadingAttemptId] = useState(null);
 
     // Password Reset Modal state for Student
     const [resetModalOpen, setResetModalOpen] = useState(false);
@@ -162,8 +172,9 @@ const SearchUser = () => {
         fetchSearchResults();
     }, [fetchSearchResults]);
 
-    const openUserProfile = async (entityType, id) => {
+    const openUserProfile = async (entityType, id, initialTab = 'overview') => {
         setSelectedEntity({ entityType, id });
+        setProfileTab(initialTab);
         setProfileLoading(true);
         setProfileData(null);
         try {
@@ -183,6 +194,39 @@ const SearchUser = () => {
             setSelectedEntity(null);
         } finally {
             setProfileLoading(false);
+        }
+    };
+
+    const handleDownloadAttemptPdf = async (attemptId, kind = 'exam', examTitle = 'exam', rollNumber = 'student') => {
+        if (!attemptId || downloadingAttemptId) return;
+        try {
+            setDownloadingAttemptId(attemptId);
+            const res = await axios.get(
+                `${API}/admin/attempts/${attemptId}/download?kind=${encodeURIComponent(kind)}&format=pdf`,
+                {
+                    headers: { Authorization: `Bearer ${token}` },
+                    responseType: 'blob'
+                }
+            );
+            const safeRoll = String(rollNumber || 'student').replace(/[^a-zA-Z0-9_-]/g, '_');
+            const safeTitle = String(examTitle || 'exam').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 36);
+            const url = window.URL.createObjectURL(new Blob([res.data]));
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', `${safeRoll}_${safeTitle}_script.pdf`);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (err) {
+            setAlertState({
+                open: true,
+                title: 'Download Failed',
+                message: err.response?.data?.error || 'Could not download submission PDF.',
+                type: 'error'
+            });
+        } finally {
+            setDownloadingAttemptId(null);
         }
     };
 
@@ -656,12 +700,12 @@ const SearchUser = () => {
 
             {/* USER PROFILE MODAL */}
             {selectedEntity && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-                    <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/55 backdrop-blur-xs">
+                    <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
                         {/* Modal Header */}
                         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-4">
                             <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-10 h-10 rounded-xl bg-slate-200 text-slate-800 font-bold text-sm flex items-center justify-center shrink-0">
+                                <div className="w-10 h-10 rounded-xl bg-[#004AAD]/10 text-[#004AAD] font-bold text-sm flex items-center justify-center shrink-0">
                                     {profileData?.profile
                                         ? (
                                               profileData.profile.name ||
@@ -674,7 +718,9 @@ const SearchUser = () => {
                                 </div>
                                 <div className="min-w-0">
                                     <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                                        User Details
+                                        {profileData?.entityType === 'student'
+                                            ? 'Student 360° Inspector'
+                                            : 'User 360° Inspector'}
                                     </span>
                                     <h3 className="text-base font-bold text-slate-900 truncate">
                                         {profileLoading
@@ -699,12 +745,274 @@ const SearchUser = () => {
                             </button>
                         </div>
 
+                        {/* Modal Navigation Tabs */}
+                        {!profileLoading && profileData && (
+                            <div className="px-6 pt-3 bg-white border-b border-slate-200 flex items-center gap-2 overflow-x-auto shrink-0">
+                                {[
+                                    { id: 'overview', label: 'Overview', icon: Users },
+                                    ...(profileData.entityType === 'student'
+                                        ? [
+                                              {
+                                                  id: 'submissions',
+                                                  label: `Exam & Practice Scripts (${
+                                                      (profileData.attempts?.length || 0) +
+                                                      (profileData.practiceAttempts?.length || 0)
+                                                  })`,
+                                                  icon: FileText
+                                              }
+                                          ]
+                                        : []),
+                                    {
+                                        id: 'activity',
+                                        label: 'Activity & Login Logs',
+                                        icon: Activity
+                                    }
+                                ].map((tab) => {
+                                    const active = profileTab === tab.id;
+                                    return (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            onClick={() => setProfileTab(tab.id)}
+                                            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition whitespace-nowrap cursor-pointer ${
+                                                active
+                                                    ? 'border-[#004AAD] text-[#004AAD]'
+                                                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <tab.icon size={14} />
+                                            {tab.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+
                         {/* Modal Body */}
                         <div className="flex-1 overflow-y-auto p-6 space-y-6">
                             {profileLoading || !profileData ? (
                                 <div className="py-16 flex flex-col items-center justify-center gap-2">
                                     <Loader2 size={24} className="animate-spin text-[#5899B5]" />
                                     <p className="text-xs text-slate-400">Loading academic and assessment records...</p>
+                                </div>
+                            ) : profileTab === 'activity' ? (
+                                <UserActivityTab
+                                    entityType={selectedEntity.entityType}
+                                    userId={selectedEntity.id}
+                                    token={token}
+                                    onInspectAttempt={(attemptId, kind) =>
+                                        setScriptModal({ open: true, attemptId, kind })
+                                    }
+                                />
+                            ) : profileData.entityType === 'student' && profileTab === 'submissions' ? (
+                                <div className="space-y-6">
+                                    {/* Real Proctored Exams (MCQ & Coding) */}
+                                    <div className="space-y-2.5">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
+                                                <Code2 size={14} className="text-[#004AAD]" />
+                                                Scheduled Exams — MCQ &amp; Coding ({profileData.attempts?.length || 0})
+                                            </h4>
+                                            <span className="text-[11px] text-slate-400">
+                                                View exact student answers / code or download PDF script
+                                            </span>
+                                        </div>
+                                        {!profileData.attempts || profileData.attempts.length === 0 ? (
+                                            <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center text-xs text-slate-400">
+                                                No scheduled exam attempts recorded yet.
+                                            </div>
+                                        ) : (
+                                            <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                                                <table className="w-full text-left border-collapse text-xs">
+                                                    <thead>
+                                                        <tr className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-500 uppercase">
+                                                            <th className="px-4 py-2.5">Exam Title</th>
+                                                            <th className="px-4 py-2.5">Format</th>
+                                                            <th className="px-4 py-2.5">Score</th>
+                                                            <th className="px-4 py-2.5">Result</th>
+                                                            <th className="px-4 py-2.5">Flags</th>
+                                                            <th className="px-4 py-2.5">Date</th>
+                                                            <th className="px-4 py-2.5 text-right">Script Actions</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-100">
+                                                        {profileData.attempts.map((a) => (
+                                                            <tr key={a._id} className="hover:bg-slate-50">
+                                                                <td className="px-4 py-3 font-semibold text-slate-800">
+                                                                    {a.examTitle}
+                                                                </td>
+                                                                <td className="px-4 py-3">
+                                                                    <span className="px-2 py-0.5 rounded bg-blue-50 text-[#004AAD] border border-blue-200/80 text-[10px] font-semibold whitespace-nowrap">
+                                                                        {a.examType || 'MCQ'}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
+                                                                    {a.totalScore}/{a.totalMarks} ({a.percentage}%)
+                                                                </td>
+                                                                <td className="px-4 py-3">
+                                                                    <span
+                                                                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                                                                            a.result === 'pass'
+                                                                                ? 'bg-emerald-50 text-emerald-700'
+                                                                                : 'bg-rose-50 text-rose-700'
+                                                                        }`}
+                                                                    >
+                                                                        {a.result}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                                                                    {a.violationsCount > 0
+                                                                        ? `${a.violationsCount} flag(s)`
+                                                                        : 'Clean'}
+                                                                </td>
+                                                                <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                                                                    {a.completedAt
+                                                                        ? new Date(a.completedAt).toLocaleDateString('en-IN')
+                                                                        : '—'}
+                                                                </td>
+                                                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                                                    <div className="inline-flex items-center gap-1.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setScriptModal({
+                                                                                    open: true,
+                                                                                    attemptId: a._id,
+                                                                                    kind: 'exam'
+                                                                                })
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#004AAD]/10 hover:bg-[#004AAD] text-[#004AAD] hover:text-white text-[11px] font-semibold transition cursor-pointer"
+                                                                        >
+                                                                            <Eye size={12} />
+                                                                            View Script
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={downloadingAttemptId === a._id}
+                                                                            onClick={() =>
+                                                                                handleDownloadAttemptPdf(
+                                                                                    a._id,
+                                                                                    'exam',
+                                                                                    a.examTitle,
+                                                                                    profileData.profile.usn
+                                                                                )
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                                                            title="Download full PDF submission script"
+                                                                        >
+                                                                            {downloadingAttemptId === a._id ? (
+                                                                                <Loader2 size={12} className="animate-spin" />
+                                                                            ) : (
+                                                                                <Download size={12} />
+                                                                            )}
+                                                                            PDF
+                                                                        </button>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* Practice Exam Attempts */}
+                                    <div className="space-y-2.5">
+                                        <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
+                                            <BookOpen size={14} className="text-sky-600" />
+                                            Practice Exam Attempts ({profileData.practiceAttempts?.length || 0})
+                                        </h4>
+                                        {!profileData.practiceAttempts || profileData.practiceAttempts.length === 0 ? (
+                                            <div className="p-6 bg-slate-50 border border-slate-200 rounded-xl text-center text-xs text-slate-400">
+                                                No practice exam attempts recorded yet.
+                                            </div>
+                                        ) : (
+                                            <div className="border border-slate-200 rounded-xl overflow-x-auto">
+                                                <table className="w-full text-left border-collapse text-xs">
+                                                    <thead>
+                                                        <tr className="bg-slate-50 border-b border-slate-200 font-semibold text-slate-500 uppercase">
+                                                            <th className="px-4 py-2.5">Practice Exam</th>
+                                                            <th className="px-4 py-2.5">Attempt</th>
+                                                            <th className="px-4 py-2.5">Score</th>
+                                                            <th className="px-4 py-2.5">Result</th>
+                                                            <th className="px-4 py-2.5">Date</th>
+                                                            <th className="px-4 py-2.5 text-right">Script Actions</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-100">
+                                                        {profileData.practiceAttempts.map((p) => (
+                                                            <tr key={p._id} className="hover:bg-slate-50">
+                                                                <td className="px-4 py-3 font-medium text-slate-800">
+                                                                    {p.examTitle}
+                                                                </td>
+                                                                <td className="px-4 py-3 font-mono text-slate-500">
+                                                                    #{p.attemptNumber}
+                                                                </td>
+                                                                <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
+                                                                    {p.totalScore}/{p.totalMarks} ({p.percentage}%)
+                                                                </td>
+                                                                <td className="px-4 py-3">
+                                                                    <span
+                                                                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                                                                            p.result === 'pass'
+                                                                                ? 'bg-emerald-50 text-emerald-700'
+                                                                                : 'bg-rose-50 text-rose-700'
+                                                                        }`}
+                                                                    >
+                                                                        {p.result}
+                                                                    </span>
+                                                                </td>
+                                                                <td className="px-4 py-3 text-slate-500 whitespace-nowrap">
+                                                                    {p.completedAt
+                                                                        ? new Date(p.completedAt).toLocaleDateString('en-IN')
+                                                                        : '—'}
+                                                                </td>
+                                                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                                                    <div className="inline-flex items-center gap-1.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setScriptModal({
+                                                                                    open: true,
+                                                                                    attemptId: p._id,
+                                                                                    kind: 'practice'
+                                                                                })
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 hover:bg-sky-600 text-sky-700 hover:text-white text-[11px] font-semibold transition cursor-pointer"
+                                                                        >
+                                                                            <Eye size={12} />
+                                                                            View Script
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={downloadingAttemptId === p._id}
+                                                                            onClick={() =>
+                                                                                handleDownloadAttemptPdf(
+                                                                                    p._id,
+                                                                                    'practice',
+                                                                                    p.examTitle,
+                                                                                    profileData.profile.usn
+                                                                                )
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                                                        >
+                                                                            {downloadingAttemptId === p._id ? (
+                                                                                <Loader2 size={12} className="animate-spin" />
+                                                                            ) : (
+                                                                                <Download size={12} />
+                                                                            )}
+                                                                            PDF
+                                                                        </button>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             ) : profileData.entityType === 'student' ? (
                                 <>
@@ -803,16 +1111,22 @@ const SearchUser = () => {
                                                             <th className="px-4 py-2.5">Score</th>
                                                             <th className="px-4 py-2.5">Result</th>
                                                             <th className="px-4 py-2.5">Violations</th>
-                                                            <th className="px-4 py-2.5 text-right">Date</th>
+                                                            <th className="px-4 py-2.5">Date</th>
+                                                            <th className="px-4 py-2.5 text-right">Script</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-100">
                                                         {profileData.attempts.map((a) => (
                                                             <tr key={a._id} className="hover:bg-slate-50">
                                                                 <td className="px-4 py-3 font-medium text-slate-800">
-                                                                    {a.examTitle}
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span>{a.examTitle}</span>
+                                                                        <span className="px-1.5 py-0.5 rounded bg-blue-50 text-[#004AAD] text-[9.5px] font-semibold">
+                                                                            {a.examType || 'MCQ'}
+                                                                        </span>
+                                                                    </div>
                                                                 </td>
-                                                                <td className="px-4 py-3 text-slate-700">
+                                                                <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
                                                                     {a.totalScore}/{a.totalMarks} ({a.percentage}%)
                                                                 </td>
                                                                 <td className="px-4 py-3">
@@ -831,10 +1145,48 @@ const SearchUser = () => {
                                                                         ? `${a.violationsCount} flag(s)`
                                                                         : 'None'}
                                                                 </td>
-                                                                <td className="px-4 py-3 text-right text-slate-400">
+                                                                <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
                                                                     {a.completedAt
                                                                         ? new Date(a.completedAt).toLocaleDateString('en-IN')
                                                                         : '—'}
+                                                                </td>
+                                                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                                                    <div className="inline-flex items-center gap-1.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                setScriptModal({
+                                                                                    open: true,
+                                                                                    attemptId: a._id,
+                                                                                    kind: 'exam'
+                                                                                })
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#004AAD]/10 hover:bg-[#004AAD] text-[#004AAD] hover:text-white text-[11px] font-semibold transition cursor-pointer"
+                                                                        >
+                                                                            <Eye size={11} />
+                                                                            View
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={downloadingAttemptId === a._id}
+                                                                            onClick={() =>
+                                                                                handleDownloadAttemptPdf(
+                                                                                    a._id,
+                                                                                    'exam',
+                                                                                    a.examTitle,
+                                                                                    profileData.profile.usn
+                                                                                )
+                                                                            }
+                                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                                                                        >
+                                                                            {downloadingAttemptId === a._id ? (
+                                                                                <Loader2 size={11} className="animate-spin" />
+                                                                            ) : (
+                                                                                <Download size={11} />
+                                                                            )}
+                                                                            PDF
+                                                                        </button>
+                                                                    </div>
                                                                 </td>
                                                             </tr>
                                                         ))}
@@ -1047,6 +1399,15 @@ const SearchUser = () => {
                     </div>
                 </div>
             )}
+
+            {/* Exam / Practice Submission Script Inspector Modal */}
+            <AttemptScriptModal
+                isOpen={scriptModal.open}
+                onClose={() => setScriptModal({ open: false, attemptId: null, kind: 'exam' })}
+                attemptId={scriptModal.attemptId}
+                kind={scriptModal.kind}
+                token={token}
+            />
 
             <AlertModal
                 isOpen={alertState.open}

@@ -1215,7 +1215,7 @@ const Trainers = () => {
             workbook.creator = 'Ethnotech Academy';
             workbook.created = new Date();
 
-            const sheet = workbook.addWorksheet('👤 All Trainers');
+            const sheet = workbook.addWorksheet('All Trainers');
 
             sheet.columns = [
                 { header: 'Trainer Name', key: 'name', width: 30 },

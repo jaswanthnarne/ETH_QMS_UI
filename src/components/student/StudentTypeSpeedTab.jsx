@@ -37,7 +37,7 @@ export const TypeSpeedCartoonSvg = ({ variant = 'header', className = 'w-60 h-32
                 GRANDMA TYPES FASTER THAN
             </text>
             <text x="110" y="37" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#92400E" letterSpacing="0.5">
-                THOSE SLOW HANDS BRO 🐌
+                THOSE SLOW HANDS BRO
             </text>
 
             {/* Cartoon RGB Mechanical Keyboard */}
@@ -472,13 +472,13 @@ const SNIPPETS_DB = {
 };
 
 const getSarcasticVerdict = (wpm, accuracy) => {
-    if (wpm === 0) return 'Waiting for your fingers to wake up from hibernation... 🦥';
-    if (accuracy < 75) return 'Bro is mashing keys with elbows — accuracy left the chat 💀';
-    if (wpm < 20) return 'Certified Two-Finger Hunt & Peck — my grandma types faster on a Nokia 3310 🐢';
-    if (wpm < 35) return 'Slow Hands Alert: The compiler literally fell asleep waiting for your semicolon 😴';
-    if (wpm < 55) return 'Not bad! Your fingers finally found the home row, keep locking in ⚡';
-    if (wpm < 75) return 'Clean & snappy coder hands — placement OA timer fears you 🔥';
-    return 'Absolute 10x Mechanical Keyboard Demon — touch grass immediately 👑';
+    if (wpm === 0) return 'Waiting for your fingers to wake up from hibernation...';
+    if (accuracy < 75) return 'Bro is mashing keys with elbows — accuracy left the chat';
+    if (wpm < 20) return 'Certified Two-Finger Hunt & Peck — my grandma types faster on a Nokia 3310';
+    if (wpm < 35) return 'Slow Hands Alert: The compiler literally fell asleep waiting for your semicolon';
+    if (wpm < 55) return 'Not bad! Your fingers finally found the home row, keep locking in';
+    if (wpm < 75) return 'Clean & snappy coder hands — placement OA timer fears you';
+    return 'Absolute 10x Mechanical Keyboard Demon — touch grass immediately';
 };
 
 const StudentTypeSpeedTab = () => {
@@ -625,7 +625,7 @@ const StudentTypeSpeedTab = () => {
                             Code Typing Dojo
                         </span>
                         <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
-                            Cure for “Slow Hands” Syndrome 🐌
+                            Cure for “Slow Hands” Syndrome
                         </span>
                         <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-slate-100 text-slate-700">
                             300 Practice Snippets (No Storage / Pure Practice)
@@ -902,8 +902,9 @@ const StudentTypeSpeedTab = () => {
 
                 {/* Bottom Helper Footer */}
                 <div className="bg-slate-950/60 px-6 py-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                    <span>
-                        💡 <strong>Pro Tip:</strong> Click anywhere inside the code terminal to focus. Pressing <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">Enter</kbd> automatically indents the next line!
+                    <span className="inline-flex items-center gap-1.5 flex-wrap">
+                        <Zap size={13} className="text-amber-400 shrink-0" />
+                        <strong>Pro Tip:</strong> Click anywhere inside the code terminal to focus. Pressing <kbd className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 font-mono">Enter</kbd> automatically indents the next line!
                     </span>
                     <span>
                         Snippet #{snippetIndex + 1} of {snippets.length} ({activeLangMeta?.label} • {activeLevelMeta?.label})

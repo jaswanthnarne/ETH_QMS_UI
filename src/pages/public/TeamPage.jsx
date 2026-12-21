@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowRight, Code2, GraduationCap, ShieldCheck, Briefcase, Users } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import TeamLanyardRail from '@/components/ui/team-lanyard-rail';
+import { HeadingSvgStyles, MentorAvatarSvg } from '../../components/landing/HeadingSvgs';
 
 export const LMS_TEAM_MEMBERS = [
     {
@@ -16,7 +17,7 @@ export const LMS_TEAM_MEMBERS = [
         tags: ['Lead Architect', 'Dev Team', 'Core LMS'],
         links: [
             { label: 'Email', href: 'mailto:info@ethnotech.in' },
-            { label: 'Portal', href: '/#login' },
+            { label: 'Portal', href: '/login' },
         ],
     },
     {
@@ -100,7 +101,7 @@ export const LMS_TEAM_MEMBERS = [
         tags: ['Placements', 'Corporate', 'Careers'],
         links: [
             { label: 'Email', href: 'mailto:info@ethnotech.in' },
-            { label: 'Portal', href: '/#login' },
+            { label: 'Portal', href: '/login' },
         ],
     },
     {
@@ -149,6 +150,7 @@ const TEAM_PILLARS = [
 const TeamPage = () => {
     return (
         <PublicLayout>
+            <HeadingSvgStyles />
             <div className="bg-white text-slate-900 pt-16 overflow-x-hidden">
                 {/* Top Hero Header */}
                 <section className="relative bg-gradient-to-b from-slate-50 via-white to-white border-b border-slate-200/80 pt-10 pb-4">
@@ -170,7 +172,7 @@ const TeamPage = () => {
                             action={
                                 <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
                                     <Link
-                                        to="/#login"
+                                        to="/login"
                                         className="inline-flex items-center gap-2 rounded-full bg-[#004AAD] hover:bg-[#003882] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:-translate-y-px"
                                     >
                                         <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-400" />
@@ -193,16 +195,19 @@ const TeamPage = () => {
                 {/* Team Pillars Section */}
                 <section className="py-16 lg:py-20 bg-slate-50/70">
                     <div className="max-w-6xl mx-auto px-5 lg:px-6 space-y-10">
-                        <div className="max-w-2xl mx-auto text-center space-y-3">
-                            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#004AAD]">
-                                How Our Team Works Together
-                            </p>
-                            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                                Four specialized teams powering every student batch
-                            </h2>
-                            <p className="text-sm sm:text-base text-slate-600">
-                                From writing compiler test cases to conducting live classroom sessions across partner campuses, every feature in the LMS is built and supported in-house.
-                            </p>
+                        <div className="max-w-3xl mx-auto flex flex-col md:flex-row items-center justify-center gap-5 text-center md:text-left">
+                            <MentorAvatarSvg />
+                            <div className="space-y-2">
+                                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#004AAD]">
+                                    How Our Team Works Together
+                                </p>
+                                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                                    Four specialized teams powering every student batch
+                                </h2>
+                                <p className="text-sm sm:text-base text-slate-600">
+                                    From writing compiler test cases to conducting live classroom sessions across partner campuses, every feature in the LMS is built and supported in-house.
+                                </p>
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">

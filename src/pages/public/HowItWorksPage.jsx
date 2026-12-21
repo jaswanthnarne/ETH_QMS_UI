@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline, ProgressRing } from '../../components/landing/LandingFx';
+import { HeadingSvgStyles, GraduateAvatarSvg } from '../../components/landing/HeadingSvgs';
 
 const STAGES = [
     {
@@ -85,6 +86,7 @@ const HowItWorksPage = () => {
     return (
         <MotionConfig reducedMotion="user">
             <PublicLayout>
+                <HeadingSvgStyles />
                 <div className="bg-white text-slate-900 pt-16">
                     {/* ═════════════ HERO ═════════════ */}
                     <section className="bg-[#F8FAFC] border-b border-slate-200 py-14 lg:py-20">
@@ -129,7 +131,7 @@ const HowItWorksPage = () => {
                                     className="mt-7 flex flex-wrap items-center gap-3"
                                 >
                                     <Link
-                                        to="/"
+                                        to="/login"
                                         className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-[#004AAD] hover:bg-[#003882] text-white text-[14.5px] font-semibold transition-colors"
                                     >
                                         Log in now <ArrowRight size={15} />
@@ -197,11 +199,14 @@ const HowItWorksPage = () => {
                     {/* ═════════════ 4-STAGE DETAILED ROADMAP ═════════════ */}
                     <section className="py-20">
                         <div className="max-w-6xl mx-auto px-5 lg:px-6">
-                            <Reveal className="max-w-2xl">
-                                <p className="text-sm font-semibold text-[#004AAD] mb-2">The 4-Stage Workflow</p>
-                                <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-slate-900 leading-tight">
-                                    What happens at each step of the semester
-                                </h2>
+                            <Reveal className="flex items-center gap-5 max-w-3xl">
+                                <GraduateAvatarSvg />
+                                <div>
+                                    <p className="text-sm font-semibold text-[#004AAD] mb-2">The 4-Stage Workflow</p>
+                                    <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-slate-900 leading-tight">
+                                        What happens at each step of the semester
+                                    </h2>
+                                </div>
                             </Reveal>
 
                             <div className="mt-12 grid gap-8 md:grid-cols-2">
@@ -423,7 +428,7 @@ const HowItWorksPage = () => {
                                     </p>
                                 </div>
                                 <Link
-                                    to="/"
+                                    to="/login"
                                     className="shrink-0 inline-flex items-center gap-2 h-12 px-6 rounded-xl bg-white text-[#004AAD] text-[15px] font-semibold hover:bg-blue-50 transition-colors"
                                 >
                                     Go to Student Sign In <ArrowRight size={16} />

@@ -1,24 +1,14 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import DoodleCrewFooter from '@/components/ui/doodle-crew-footer';
 import { LegalModal } from './LegalModals';
 
 const PublicFooter = () => {
     const [activeModal, setActiveModal] = useState(null);
-    const location = useLocation();
     const navigate = useNavigate();
-    const isHome = ['/', '/portal', '/assessment'].includes(location.pathname);
 
     const handleNav = (path) => (e) => {
         e.preventDefault();
-        if (path === '/#login') {
-            if (isHome) {
-                document.querySelector('#login')?.scrollIntoView({ behavior: 'smooth' });
-            } else {
-                navigate('/#login');
-            }
-            return;
-        }
         navigate(path);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
@@ -27,7 +17,7 @@ const PublicFooter = () => {
         {
             title: 'Portal',
             links: [
-                { label: 'Student Sign In', href: '/#login', onClick: handleNav('/#login') },
+                { label: 'Student Sign In', href: '/login', onClick: handleNav('/login') },
                 { label: 'Portal Features', href: '/features', onClick: handleNav('/features') },
                 { label: 'How It Works', href: '/how-it-works', onClick: handleNav('/how-it-works') },
                 { label: 'Meet the LMS Team', href: '/team', onClick: handleNav('/team') },
@@ -126,10 +116,10 @@ const PublicFooter = () => {
         },
         {
             label: 'Student Portal Login',
-            href: '/#login',
+            href: '/login',
             icon: 'bolt',
             variant: 'solid',
-            onClick: handleNav('/#login'),
+            onClick: handleNav('/login'),
         },
     ];
 

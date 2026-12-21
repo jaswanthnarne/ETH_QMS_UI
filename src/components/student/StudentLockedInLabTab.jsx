@@ -614,7 +614,7 @@ const StudentLockedInLabTab = ({ student }) => {
                                 Campus Placement Arena
                             </span>
                             <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-purple-50 text-purple-700 border border-purple-100">
-                                {companiesList.length} Top Recruiters ⚡
+                                {companiesList.length} Top Recruiters
                             </span>
                             <span className="px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-100">
                                 {allQuestionsList.length} Curated Challenges

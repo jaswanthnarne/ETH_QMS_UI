@@ -100,23 +100,23 @@ const StudentExam = () => {
     };
 
     const SARCASTIC_MESSAGES = [
-        "Section complete! Don't celebrate yet, the next section is designed to humble you. 😈",
-        "Look at you, graduating to the next section! Try not to guess all the answers this time. 🙄",
-        "Next section unlocked! Your brain cells survived the first part... let's see how they do here. 🧠💥",
-        "Wow, you actually made it. I'm as shocked as your instructor will be. 🤯",
-        "Entering the next section. Take a deep breath, or a nap. You'll need one of them. 💤",
-        "A new section begins! Try to use logic this time, not just pure blind luck. 🍀",
-        "One section down, more to go. Try not to mess this one up! 🙅‍♂️",
-        "Look who made it! Welcome to the danger zone of this assessment. ⚡",
-        "Section complete. Your reward? More questions! Yay. 🎉"
+        "Section complete! Don't celebrate yet, the next section is designed to humble you.",
+        "Look at you, graduating to the next section! Try not to guess all the answers this time.",
+        "Next section unlocked! Your brain cells survived the first part... let's see how they do here.",
+        "Wow, you actually made it. I'm as shocked as your instructor will be.",
+        "Entering the next section. Take a deep breath, or a nap. You'll need one of them.",
+        "A new section begins! Try to use logic this time, not just pure blind luck.",
+        "One section down, more to go. Try not to mess this one up!",
+        "Look who made it! Welcome to the danger zone of this assessment.",
+        "Section complete. Your reward? More questions! Yay."
     ];
 
     const SARCASTIC_LOCKED_MESSAGES = [
-        "Nice try, but you can't teleport to the future yet. Complete the current section first! 🔒",
-        "Hold your horses! You need to finish the current section before unlocking this one. Patience is a virtue. 🔒",
-        "Are we trying to skip ahead? Complete all questions in the active section first, genius! 🔒",
-        "Not so fast! The gateway to this section is sealed until you answer every question in the current section. 🔒",
-        "We love your enthusiasm, but you're not getting in here until the previous section is 100% completed! 🔒"
+        "Nice try, but you can't teleport to the future yet. Complete the current section first!",
+        "Hold your horses! You need to finish the current section before unlocking this one. Patience is a virtue.",
+        "Are we trying to skip ahead? Complete all questions in the active section first, genius!",
+        "Not so fast! The gateway to this section is sealed until you answer every question in the current section.",
+        "We love your enthusiasm, but you're not getting in here until the previous section is 100% completed!"
     ];
 
     useEffect(() => {
@@ -895,7 +895,7 @@ const StudentExam = () => {
         if (exam && timeLeft > (exam.duration * 60) - 60) {
             setAlertState({
                 open: true,
-                title: 'Woah there, Speed Racer! 🏎️',
+                title: 'Woah there, Speed Racer!',
                 message: "Less than a minute? Unless you're secretly an AI or just guessing 'C' for everything, take a breath and actually read the questions. You can't submit yet!",
                 type: 'warning'
             });
@@ -2169,7 +2169,7 @@ const StudentExam = () => {
 
                     {mediaError && (
                         <div className="w-full bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl p-4 mb-6 text-xs font-semibold text-left flex items-start gap-2.5">
-                            <span className="text-sm">⚠️</span>
+                            <AlertTriangle size={16} className="text-rose-600 shrink-0 mt-0.5" />
                             <div>
                                 <p className="font-bold">Device Setup Failed</p>
                                 <p className="text-rose-600 font-medium mt-0.5 leading-relaxed">{mediaError}</p>
@@ -2885,7 +2885,7 @@ const StudentExam = () => {
                 <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-md p-6 animate-in zoom-in-95 duration-300">
                     <div className="bg-white max-w-sm w-full p-10 rounded-[2.5rem] shadow-[0_0_80px_rgba(245,158,11,0.2)] border-t-[10px] border-amber-500 text-center transform rotate-1 hover:rotate-0 transition-transform">
                         <div className="w-20 h-20 bg-amber-100 text-amber-600 rounded-3xl flex items-center justify-center mx-auto mb-6 transform -rotate-3 shadow-sm">
-                            <span className="text-4xl text-amber-600">🥱</span>
+                            <Clock size={36} className="text-amber-600" />
                         </div>
                         <h2 className="text-2xl font-black text-slate-900 mb-3 tracking-tight">Earth to Student </h2>
                         <p className="text-slate-600 text-sm font-medium mb-8 leading-relaxed">
@@ -2901,7 +2901,7 @@ const StudentExam = () => {
                             }}
                             className="w-full py-4 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl font-black text-[15px] shadow-2xl active:scale-[0.98] transition-all flex items-center justify-center gap-3"
                         >
-                            <span className="text-xl">🏃‍♂️</span> Yes, I am alive!
+                            <CheckCircle2 size={18} /> Yes, I am alive!
                         </button>
                     </div>
                 </div>

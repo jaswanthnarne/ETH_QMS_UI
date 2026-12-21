@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline, TrackIcon } from '../../components/landing/LandingFx';
+import { HeadingSvgStyles, EngineerAvatarSvg } from '../../components/landing/HeadingSvgs';
 
 const ALL_TRACKS = [
     {
@@ -224,6 +225,7 @@ const TracksPage = () => {
     return (
         <MotionConfig reducedMotion="user">
             <PublicLayout>
+                <HeadingSvgStyles />
                 {/* ══════════════════════════════════════════════════════════════════
                     HERO SECTION
                    ══════════════════════════════════════════════════════════════════ */}
@@ -330,6 +332,19 @@ const TracksPage = () => {
                    ══════════════════════════════════════════════════════════════════ */}
                 <section className="py-16 sm:py-20 bg-white border-b border-slate-200/80">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                        {/* Section Heading with Student Avatar */}
+                        <div className="flex items-center gap-5 max-w-3xl mb-8">
+                            <EngineerAvatarSvg />
+                            <div>
+                                <p className="text-xs font-bold uppercase tracking-wider text-[#004AAD] mb-1.5">
+                                    Engineering &amp; Placement Tracks
+                                </p>
+                                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                                    Explore all 9 industry-aligned curriculum tracks
+                                </h2>
+                            </div>
+                        </div>
+
                         {/* Filter & Search Controls */}
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-10 pb-6 border-b border-slate-200/80">
                             <div className="flex flex-wrap gap-2">
@@ -470,7 +485,7 @@ const TracksPage = () => {
                                     </p>
                                     <div className="flex flex-wrap items-center gap-3">
                                         <Link
-                                            to="/#login"
+                                            to="/login"
                                             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#004AAD] hover:bg-[#003882] text-white text-sm font-semibold shadow-xs transition-all"
                                         >
                                             <span>Sign in to view your assigned tracks</span>

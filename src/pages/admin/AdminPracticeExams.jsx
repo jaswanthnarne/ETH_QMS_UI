@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useParams, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -34,10 +35,24 @@ import {
     X,
     Check,
     AlertTriangle,
-    Loader2
+    Loader2,
+    Database,
+    Shuffle,
+    ShieldAlert,
+    Video,
+    Mic,
+    Monitor
 } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
+import useCollegeStore from '../../store/collegeStore';
 import { useToastStore } from '../../store/toastStore';
+import ExamQuestionBankConnectorModal from '../../components/admin/ExamQuestionBankConnectorModal';
+import PaperSectionModeCard from '../../components/admin/PaperSectionModeCard';
+import {
+    CODING_LANGUAGES,
+    ALL_LANGUAGE_IDS,
+    createDefaultCodingDetails
+} from '../../utils/codingLanguages';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 const SMOOTH_EASE = [0.22, 1, 0.36, 1];
@@ -69,6 +84,42 @@ const EMPTY_CATEGORY_FORM = {
     displayOrder: 1
 };
 
+const DEFAULT_PRACTICE_SETTINGS = {
+    shuffleQuestions: false,
+    shuffleOptions: false,
+    showExplanations: true,
+    showResultImmediately: true,
+    enableNegativeMarking: false,
+    negativeMarkValue: 0.25,
+    allowCopyPaste: false,
+    blockTabSwitch: true,
+    maxTabSwitches: 3,
+    blockDevTools: true,
+    blockScreenshots: true,
+    blockExtensions: true,
+    requireFullscreen: true,
+    requireWebcam: false,
+    requireMic: false,
+    requireScreenshare: false
+};
+
+const DEFAULT_DYNAMIC_BANK_PAPER = {
+    enabled: false,
+    mcqMode: 'fixed',
+    codingMode: 'fixed',
+    sourceCollegeId: '',
+    sourceCourseId: '',
+    sourceCourseName: '',
+    selectedModules: [],
+    programmingMode: 'include',
+    objectiveCategories: ['sca', 'mca', 'fib', 'numeric', 'true_false'],
+    difficulty: '',
+    mcqCount: 10,
+    mcqMarks: 1,
+    codingCount: 1,
+    codingMarks: 10
+};
+
 const createEmptyExamForm = (categoryId = '', nextSeries = 1) => ({
     categoryId,
     title: `Practice Exam ${nextSeries}`,
@@ -93,15 +144,22 @@ const createEmptyExamForm = (categoryId = '', nextSeries = 1) => ({
     durationMinutes: 15,
     maxAttempts: 0,
     passingPercentage: 40,
-    settings: {
-        shuffleQuestions: false,
-        shuffleOptions: false,
-        showExplanations: true,
-        showResultImmediately: true,
-        enableNegativeMarking: false,
-        negativeMarkValue: 0.25
-    },
+    settings: { ...DEFAULT_PRACTICE_SETTINGS },
+    dynamicBankPaper: { ...DEFAULT_DYNAMIC_BANK_PAPER },
+    questionBankBlueprint: null,
     questions: []
+});
+
+const createBlankCodingQuestion = () => ({
+    type: 'coding',
+    text: '',
+    points: 10,
+    difficulty: 'Medium',
+    topicTag: '',
+    explanation: '',
+    correctAnswerText: '',
+    options: [],
+    codingDetails: createDefaultCodingDetails()
 });
 
 const createBlankQuestion = () => ({
@@ -122,6 +180,15 @@ const createBlankQuestion = () => ({
 
 const AdminPracticeExams = () => {
     const { token, user } = useAuthStore();
+    const { selectedCollegeId: storeCollegeId } = useCollegeStore();
+    const { collegeId: paramCollegeId } = useParams();
+    const location = useLocation();
+    const urlCollegeMatch = location.pathname.match(/\/college\/([a-f0-9]+)/i);
+    const isolatedCollegeId =
+        paramCollegeId ||
+        (urlCollegeMatch ? urlCollegeMatch[1] : '') ||
+        storeCollegeId ||
+        (user?.role === 'college_admin' ? String(user.collegeId || '') : '');
     const addToast = useToastStore((s) => s.show);
     const canManage = ['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin'].includes(user?.role);
 
@@ -153,6 +220,9 @@ const AdminPracticeExams = () => {
     const [uploadingExcel, setUploadingExcel] = useState(false);
     const [uploadMode, setUploadMode] = useState('append'); // 'append' | 'replace'
     const [excelWarnings, setExcelWarnings] = useState([]);
+    const [bankModalOpen, setBankModalOpen] = useState(false);
+    const [bankDefaultMode, setBankDefaultMode] = useState('include');
+    const [activeCodingLangTab, setActiveCodingLangTab] = useState({});
     const fileInputRef = useRef(null);
 
     const authHeaders = useMemo(
@@ -395,9 +465,13 @@ const AdminPracticeExams = () => {
                 presetType === 'chapter_wise'
                     ? `Chapter ${nextNum}: Topic Assessment`
                     : `Practice Exam ${nextNum}`,
-            chapterNumber: presetType === 'chapter_wise' ? nextNum : ''
+            chapterNumber: presetType === 'chapter_wise' ? nextNum : '',
+            dynamicBankPaper: {
+                ...DEFAULT_DYNAMIC_BANK_PAPER,
+                sourceCollegeId: isolatedCollegeId || ''
+            }
         });
-        setBuilderTab('config');
+        setBuilderTab('details');
         setExcelWarnings([]);
         setExamBuilderOpen(true);
     };
@@ -438,6 +512,8 @@ const AdminPracticeExams = () => {
             maxAttempts: fullExam.maxAttempts ?? 0,
             passingPercentage: fullExam.passingPercentage ?? 40,
             settings: {
+                ...DEFAULT_PRACTICE_SETTINGS,
+                ...(fullExam.settings || {}),
                 shuffleQuestions: Boolean(fullExam.settings?.shuffleQuestions),
                 shuffleOptions: Boolean(fullExam.settings?.shuffleOptions),
                 showExplanations: fullExam.settings?.showExplanations !== false,
@@ -445,12 +521,40 @@ const AdminPracticeExams = () => {
                 enableNegativeMarking: Boolean(fullExam.settings?.enableNegativeMarking),
                 negativeMarkValue: Number(fullExam.settings?.negativeMarkValue || 0.25)
             },
+            dynamicBankPaper: {
+                ...DEFAULT_DYNAMIC_BANK_PAPER,
+                ...(fullExam.dynamicBankPaper || {}),
+                mcqMode:
+                    fullExam.dynamicBankPaper?.mcqMode ||
+                    (fullExam.dynamicBankPaper?.enabled
+                        ? fullExam.dynamicBankPaper.programmingMode === 'only'
+                            ? 'none'
+                            : 'random'
+                        : 'fixed'),
+                codingMode:
+                    fullExam.dynamicBankPaper?.codingMode ||
+                    (fullExam.dynamicBankPaper?.enabled
+                        ? fullExam.dynamicBankPaper.programmingMode === 'exclude'
+                            ? 'none'
+                            : 'random'
+                        : 'fixed'),
+                sourceCollegeId: fullExam.dynamicBankPaper?.sourceCollegeId
+                    ? String(fullExam.dynamicBankPaper.sourceCollegeId)
+                    : '',
+                sourceCourseId: fullExam.dynamicBankPaper?.sourceCourseId
+                    ? String(fullExam.dynamicBankPaper.sourceCourseId)
+                    : ''
+            },
+            questionBankBlueprint: fullExam.questionBankBlueprint || null,
             questions: (fullExam.questions || []).map((q) => ({
                 ...q,
-                options: Array.isArray(q.options) ? q.options : []
+                options: Array.isArray(q.options) ? q.options : [],
+                ...(q.type === 'coding'
+                    ? { codingDetails: { ...createDefaultCodingDetails(), ...(q.codingDetails || {}) } }
+                    : {})
             }))
         });
-        setBuilderTab('config');
+        setBuilderTab('details');
         setExcelWarnings([]);
         setExamBuilderOpen(true);
     };
@@ -519,6 +623,40 @@ const AdminPracticeExams = () => {
         }
     };
 
+    const handlePracticeBankImport = (mappedQs, meta = {}) => {
+        if (!Array.isArray(mappedQs) || mappedQs.length === 0) return;
+        const addedMcq = mappedQs.filter((q) => q.type !== 'coding').length;
+        const addedCode = mappedQs.filter((q) => q.type === 'coding').length;
+        const addedMarks = mappedQs.reduce((sum, q) => sum + (Number(q.points) || 1), 0);
+
+        setExamForm((prev) => {
+            let nextQuestions;
+            if (meta.replaceExisting) {
+                if (meta.programmingMode === 'only') {
+                    nextQuestions = [...(prev.questions || []).filter((q) => q.type !== 'coding'), ...mappedQs];
+                } else if (meta.programmingMode === 'exclude') {
+                    nextQuestions = [...mappedQs, ...(prev.questions || []).filter((q) => q.type === 'coding')];
+                } else {
+                    nextQuestions = mappedQs;
+                }
+            } else {
+                nextQuestions = [...(prev.questions || []), ...mappedQs];
+            }
+            return {
+                ...prev,
+                questionBankBlueprint: meta.blueprint || prev.questionBankBlueprint,
+                questions: nextQuestions
+            };
+        });
+
+        const modeLabel = meta.blueprint?.generationMode === 'random' ? 'Randomly scheduled' : 'Imported';
+        addToast(
+            `${modeLabel} ${addedMcq} MCQ + ${addedCode} Coding (${addedMarks} Marks) from Question Bank!`,
+            'success'
+        );
+        setBuilderTab(addedCode > 0 && addedMcq === 0 ? 'coding' : 'questions');
+    };
+
     const handleDeleteExam = async (ex) => {
         if (!window.confirm(`Delete practice exam "${ex.title}" permanently?`)) return;
         try {
@@ -560,73 +698,153 @@ const AdminPracticeExams = () => {
                 String(b.collegeId?._id || b.collegeId) === String(examBatchFilterCollege)
         );
 
+        const mcqPracticeItems = (examForm.questions || [])
+            .map((q, idx) => ({ q, idx }))
+            .filter(({ q }) => q.type !== 'coding');
+        const codingPracticeItems = (examForm.questions || [])
+            .map((q, idx) => ({ q, idx }))
+            .filter(({ q }) => q.type === 'coding');
+
+        const dbp = examForm.dynamicBankPaper || DEFAULT_DYNAMIC_BANK_PAPER;
+        const mcqMode = dbp.mcqMode || 'fixed';
+        const codingMode = dbp.codingMode || 'fixed';
+
+        const fixedMcqMarks = mcqPracticeItems.reduce((s, { q }) => s + (Number(q.points) || 1), 0);
+        const fixedCodingMarks = codingPracticeItems.reduce((s, { q }) => s + (Number(q.points) || 10), 0);
+
+        const totalMcqCount = mcqMode === 'random' ? Math.max(0, Number(dbp.mcqCount) || 0) : mcqMode === 'fixed' ? mcqPracticeItems.length : 0;
+        const totalMcqMarks =
+            mcqMode === 'random'
+                ? totalMcqCount * Math.max(0.25, Number(dbp.mcqMarks) || 1)
+                : mcqMode === 'fixed'
+                ? fixedMcqMarks
+                : 0;
+        const totalCodingCount = codingMode === 'random' ? Math.max(0, Number(dbp.codingCount) || 0) : codingMode === 'fixed' ? codingPracticeItems.length : 0;
+        const totalCodingMarks =
+            codingMode === 'random'
+                ? totalCodingCount * Math.max(1, Number(dbp.codingMarks) || 10)
+                : codingMode === 'fixed'
+                ? fixedCodingMarks
+                : 0;
+        const grandTotalQuestions = totalMcqCount + totalCodingCount;
+        const grandTotalMarks = Number((totalMcqMarks + totalCodingMarks).toFixed(2));
+
+        // Dynamic Step-by-Step Wizard driven directly by Step 2 (Paper Mode)!
+        const wizardSteps = [
+            { id: 'details', label: 'Exam Details' },
+            { id: 'paper_mode', label: 'Paper Mode' },
+            ...(mcqMode === 'fixed' ? [{ id: 'questions', label: `MCQ Section (${mcqPracticeItems.length})` }] : []),
+            ...(codingMode === 'fixed' ? [{ id: 'coding', label: `Coding Section (${codingPracticeItems.length})`, isCoding: true }] : []),
+            { id: 'security', label: 'Security & Proctoring' },
+            { id: 'publish', label: 'Review & Publish' }
+        ];
+
+        const normalizedTab = builderTab === 'config' ? 'details' : builderTab;
+        const activeStepIdx = Math.max(0, wizardSteps.findIndex((s) => s.id === normalizedTab));
+        const activeStep = wizardSteps[activeStepIdx] || wizardSteps[0];
+        const prevStep = activeStepIdx > 0 ? wizardSteps[activeStepIdx - 1] : null;
+        const nextStep = activeStepIdx < wizardSteps.length - 1 ? wizardSteps[activeStepIdx + 1] : null;
+
+        const publishWarnings = [];
+        if (!examForm.title?.trim()) publishWarnings.push('Exam title is required (Step 1: Exam Details).');
+        if (!examForm.categoryId) publishWarnings.push('Select a Practice Category (Step 1: Exam Details).');
+        if (grandTotalQuestions === 0) publishWarnings.push('Your paper currently has 0 questions. Configure questions or Random counts.');
+        if (mcqMode === 'fixed' && mcqPracticeItems.length === 0 && codingMode === 'none') {
+            publishWarnings.push('MCQ Section is set to Fixed with 0 MCQs added.');
+        }
+        if (codingMode === 'fixed' && codingPracticeItems.length === 0 && mcqMode === 'none') {
+            publishWarnings.push('Coding Section is set to Fixed with 0 Coding problems added.');
+        }
+        if (mcqMode === 'random' && totalMcqCount === 0) {
+            publishWarnings.push('MCQ Section is set to Random — set No. of MCQs > 0 in Step 2 (Paper Mode).');
+        }
+        if (codingMode === 'random' && totalCodingCount === 0) {
+            publishWarnings.push('Coding Section is set to Random — set No. of Coding Qs > 0 in Step 2 (Paper Mode).');
+        }
+
+        const goToStep = (stepId) => {
+            if (activeStep.id === 'details' && stepId !== 'details') {
+                if (!examForm.title?.trim()) {
+                    addToast('Please enter an Exam Title first.', 'warning');
+                    return;
+                }
+            }
+            setBuilderTab(stepId);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
         return (
             <motion.div
                 key="admin-exam-builder"
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3, ease: SMOOTH_EASE }}
-                className="space-y-5 pb-12"
+                className="max-w-6xl mx-auto px-2 sm:px-4 py-2 space-y-6 pb-14"
             >
-                {/* Sticky Top Header */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => setExamBuilderOpen(false)}
-                            className="p-2.5 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer"
-                        >
-                            <ArrowLeft size={16} />
-                        </button>
-                        <div>
-                            <div className="text-[11px] font-medium uppercase tracking-wider text-[#5899B5]">
-                                {editingExamId ? 'Edit Practice Exam' : 'Create New Practice Exam'}
+                {/* Dynamic Step-by-Step Wizard Header */}
+                <div className="space-y-4">
+                    <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                        <div className="flex items-center gap-3.5">
+                            <button
+                                type="button"
+                                onClick={() => setExamBuilderOpen(false)}
+                                className="p-2.5 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer transition"
+                                title="Back to Practice Exams"
+                            >
+                                <ArrowLeft size={16} />
+                            </button>
+                            <div>
+                                <div className="text-[11px] font-semibold uppercase tracking-wider text-[#5899B5]">
+                                    {editingExamId ? 'Edit Practice Exam' : 'Create Practice Exam'} • Step {activeStepIdx + 1} of {wizardSteps.length}
+                                </div>
+                                <h1 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
+                                    {examForm.title || 'Untitled Practice Exam'}
+                                </h1>
                             </div>
-                            <h1 className="text-lg sm:text-xl font-semibold text-slate-900">
-                                {examForm.title || 'Untitled Practice Exam'}
-                            </h1>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            {wizardSteps.map((s, idx) => (
+                                <div
+                                    key={s.id}
+                                    className={`h-1.5 w-7 sm:w-9 rounded-full transition-colors ${
+                                        idx <= activeStepIdx ? 'bg-[#5899B5]' : 'bg-slate-200'
+                                    }`}
+                                />
+                            ))}
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
-                            <button
-                                type="button"
-                                onClick={() => setBuilderTab('config')}
-                                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
-                                    builderTab === 'config'
-                                        ? 'bg-[#5899B5] text-white'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                            >
-                                1. Settings, Timer & Batches
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setBuilderTab('questions')}
-                                className={`px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
-                                    builderTab === 'questions'
-                                        ? 'bg-[#5899B5] text-white'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                            >
-                                2. Question Paper ({examForm.questions.length})
-                            </button>
-                        </div>
-
-                        <button
-                            type="button"
-                            disabled={saving}
-                            onClick={handleSaveExam}
-                            className="px-5 py-2 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                            {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
-                            Save Practice Exam
-                        </button>
+                    {/* Dynamic Stepper Pills Bar (Automatically adapts to Paper Mode!) */}
+                    <div className="bg-white p-1.5 rounded-2xl border border-slate-200 flex flex-wrap gap-1.5">
+                        {wizardSteps.map((st, idx) => {
+                            const isCurrent = st.id === activeStep.id;
+                            const isCompleted = idx < activeStepIdx;
+                            return (
+                                <button
+                                    key={st.id}
+                                    type="button"
+                                    onClick={() => goToStep(st.id)}
+                                    className={`flex-1 min-w-[130px] py-2.5 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                                        isCurrent
+                                            ? 'bg-[#5899B5] text-white shadow-xs'
+                                            : isCompleted
+                                            ? 'bg-sky-50/70 text-[#3D7690] hover:bg-sky-100/70'
+                                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                                    }`}
+                                >
+                                    {isCompleted && <Check size={13} />}
+                                    {st.isCoding && <Code2 size={13} />}
+                                    <span>
+                                        {idx + 1}. {st.label}
+                                    </span>
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
 
-                {builderTab === 'config' ? (
+                {activeStep.id === 'details' ? (
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                         {/* Left 7 Cols: Details, Timer, Attempts, Lock/Hide */}
                         <div className="lg:col-span-7 space-y-5">
@@ -1164,11 +1382,405 @@ const AdminPracticeExams = () => {
                             </div>
                         </div>
                     </div>
-                ) : (
-                    /* TAB 2: EXCEL UPLOAD + TEMPLATE DOWNLOAD + MANUAL QUESTION BUILDER */
+                ) : activeStep.id === 'paper_mode' ? (
+                    /* STEP 2: PAPER MODE (DRIVES THE NEXT STEPS DYNAMICALLY!) */
                     <div className="space-y-5">
+                        <PaperSectionModeCard
+                            value={dbp}
+                            onChange={(nextDbp) =>
+                                setExamForm((prev) => ({ ...prev, dynamicBankPaper: nextDbp }))
+                            }
+                            token={token}
+                            colleges={colleges}
+                            lockCollege={Boolean(isolatedCollegeId) || isCollegeAdmin}
+                            defaultCollegeId={isolatedCollegeId || (isCollegeAdmin && colleges[0] ? colleges[0]._id : '')}
+                            fixedMcqCount={mcqPracticeItems.length}
+                            fixedMcqMarks={fixedMcqMarks}
+                            fixedCodingCount={codingPracticeItems.length}
+                            fixedCodingMarks={fixedCodingMarks}
+                            allowHalfMcqMarks={true}
+                        />
+
+                        {/* Live Preview of Dynamic Next Steps Based on Paper Mode */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div className="space-y-1">
+                                <span className="font-bold text-slate-800 block">
+                                    Dynamic Flow Based on Your Paper Mode:
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5 text-slate-600">
+                                    {wizardSteps.map((s, idx) => (
+                                        <React.Fragment key={s.id}>
+                                            <span
+                                                className={`px-2.5 py-1 rounded-lg font-semibold ${
+                                                    s.id === 'paper_mode'
+                                                        ? 'bg-[#5899B5] text-white'
+                                                        : 'bg-slate-50 border border-slate-200 text-slate-700'
+                                                }`}
+                                            >
+                                                {idx + 1}. {s.label}
+                                            </span>
+                                            {idx < wizardSteps.length - 1 && (
+                                                <ArrowRight size={12} className="text-slate-400" />
+                                            )}
+                                        </React.Fragment>
+                                    ))}
+                                </div>
+                            </div>
+                            <span className="text-[11px] text-slate-500">
+                                {mcqMode === 'random' && codingMode === 'random'
+                                    ? 'Both sections are Random — manual question steps skipped automatically!'
+                                    : mcqMode === 'random' && codingMode === 'fixed'
+                                    ? 'MCQs are Random — next step goes straight to Coding Section!'
+                                    : mcqMode === 'fixed' && codingMode === 'random'
+                                    ? 'Coding is Random — next step goes straight to MCQ Section!'
+                                    : 'Configure your fixed section(s) in the next step(s).'}
+                            </span>
+                        </div>
+                    </div>
+                ) : activeStep.id === 'coding' ? (
+                    /* TAB 3: DEDICATED SEPARATE CODING SECTION FOR PRACTICE EXAMS */
+                    <div className="space-y-5">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                                <div className="w-11 h-11 rounded-xl bg-sky-50 border border-sky-200 text-[#3D7690] flex items-center justify-center shrink-0">
+                                    <Code2 size={20} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-slate-900">
+                                        Separate Coding Section ({codingPracticeItems.length} Problem{codingPracticeItems.length !== 1 ? 's' : ''})
+                                    </h3>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        Coding questions appear in their own dedicated Coding Section during the Practice Exam. Add problems manually or pull directly from your Question Bank.
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setBankDefaultMode('only');
+                                        setBankModalOpen(true);
+                                    }}
+                                    className="px-4 py-2 rounded-xl border border-[#5899B5]/50 bg-sky-50 hover:bg-sky-100 text-[#3D7690] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Database size={14} /> Pull Coding from Bank
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setExamForm((prev) => ({
+                                            ...prev,
+                                            questions: [...prev.questions, createBlankCodingQuestion()]
+                                        }))
+                                    }
+                                    className="px-4 py-2 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Plus size={14} /> Add Coding Problem
+                                </button>
+                            </div>
+                        </div>
+
+                        {codingPracticeItems.length === 0 ? (
+                            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2.5">
+                                <Code2 size={28} className="text-slate-300 mx-auto" />
+                                <p className="text-sm font-semibold text-slate-700">No coding problems in this Practice Exam yet</p>
+                                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                                    Pull Coding problems from your Question Bank, click &ldquo;Add Coding Problem&rdquo;, or enable Per-Student Dynamic Random Paper in Tab 1.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                {codingPracticeItems.map(({ q, idx: qIdx }, cNum) => {
+                                    const cd = q.codingDetails || createDefaultCodingDetails();
+                                    const allowedLangs =
+                                        cd.languageMode === 'all'
+                                            ? ALL_LANGUAGE_IDS
+                                            : cd.allowedLanguages?.length
+                                            ? cd.allowedLanguages
+                                            : ['python'];
+                                    const activeLang = allowedLangs.includes(activeCodingLangTab[qIdx])
+                                        ? activeCodingLangTab[qIdx]
+                                        : cd.defaultLanguage || allowedLangs[0];
+
+                                    const updateQ = (patch) => {
+                                        setExamForm((prev) => {
+                                            const copy = [...prev.questions];
+                                            copy[qIdx] = { ...copy[qIdx], ...patch };
+                                            return { ...prev, questions: copy };
+                                        });
+                                    };
+                                    const updateCd = (patch) => updateQ({ codingDetails: { ...cd, ...patch } });
+
+                                    return (
+                                        <div key={qIdx} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[#3D7690] font-semibold">
+                                                        Coding #{cNum + 1}
+                                                    </span>
+                                                    {q.sourceBankId && (
+                                                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-semibold inline-flex items-center gap-1">
+                                                            <Database size={10} /> Bank {q.sourceModuleName ? `· ${q.sourceModuleName}` : ''}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-2">
+                                                    <label className="text-slate-500 font-medium">Marks:</label>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        value={q.points || 10}
+                                                        onChange={(e) => updateQ({ points: Math.max(1, Number(e.target.value) || 10) })}
+                                                        className="w-20 h-8 px-2.5 rounded-lg border border-slate-200 font-mono font-semibold"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setExamForm((prev) => ({
+                                                                ...prev,
+                                                                questions: prev.questions.filter((_, i) => i !== qIdx)
+                                                            }))
+                                                        }
+                                                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 cursor-pointer"
+                                                        title="Delete Coding Problem"
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 gap-3">
+                                                <input
+                                                    type="text"
+                                                    value={cd.title || ''}
+                                                    onChange={(e) => updateCd({ title: e.target.value })}
+                                                    placeholder="Problem Title *"
+                                                    className="w-full h-10 px-3.5 rounded-xl bg-slate-50 border border-slate-200 font-semibold focus:bg-white focus:border-[#5899B5]"
+                                                />
+                                                <textarea
+                                                    rows="3"
+                                                    value={q.text || ''}
+                                                    onChange={(e) => updateQ({ text: e.target.value })}
+                                                    placeholder="Problem Description *"
+                                                    className="w-full p-3.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#5899B5]"
+                                                />
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                    <input
+                                                        type="text"
+                                                        value={cd.inputFormat || ''}
+                                                        onChange={(e) => updateCd({ inputFormat: e.target.value })}
+                                                        placeholder="Input Format"
+                                                        className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        value={cd.outputFormat || ''}
+                                                        onChange={(e) => updateCd({ outputFormat: e.target.value })}
+                                                        placeholder="Output Format"
+                                                        className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        value={cd.constraints || ''}
+                                                        onChange={(e) => updateCd({ constraints: e.target.value })}
+                                                        placeholder="Constraints"
+                                                        className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 font-mono"
+                                                    />
+                                                    <input
+                                                        type="text"
+                                                        value={cd.example || ''}
+                                                        onChange={(e) => updateCd({ example: e.target.value })}
+                                                        placeholder="Example (Input / Output)"
+                                                        className="h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 font-mono"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Languages */}
+                                            <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                                <span className="font-semibold text-slate-600 mr-1">Languages:</span>
+                                                {CODING_LANGUAGES.map((l) => {
+                                                    const active = allowedLangs.includes(l.id);
+                                                    return (
+                                                        <button
+                                                            key={l.id}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                let next = active
+                                                                    ? allowedLangs.filter((id) => id !== l.id)
+                                                                    : [...allowedLangs, l.id];
+                                                                if (next.length === 0) next = [l.id];
+                                                                updateCd({
+                                                                    languageMode: next.length === ALL_LANGUAGE_IDS.length ? 'all' : 'specific',
+                                                                    allowedLanguages: next,
+                                                                    defaultLanguage: next.includes(cd.defaultLanguage) ? cd.defaultLanguage : next[0]
+                                                                });
+                                                            }}
+                                                            className={`px-2.5 py-1 rounded-md border font-semibold cursor-pointer ${
+                                                                active
+                                                                    ? 'bg-sky-50 border-[#5899B5] text-[#3D7690]'
+                                                                    : 'bg-white border-slate-200 text-slate-400'
+                                                            }`}
+                                                        >
+                                                            {l.label}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+
+                                            {/* Public & Private Test Cases */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                {[false, true].map((isHidden) => {
+                                                    const cases = (cd.testCases || [])
+                                                        .map((tc, tIdx) => ({ tc, tIdx }))
+                                                        .filter(({ tc }) => Boolean(tc.isHidden) === isHidden);
+                                                    return (
+                                                        <div key={String(isHidden)} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                                                            <div className="flex items-center justify-between font-semibold text-slate-700">
+                                                                <span>{isHidden ? `Private Test Cases (${cases.length})` : `Public Test Cases (${cases.length})`}</span>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() =>
+                                                                        updateCd({
+                                                                            testCases: [
+                                                                                ...(cd.testCases || []),
+                                                                                { input: '', expectedOutput: '', isHidden, explanation: '' }
+                                                                            ]
+                                                                        })
+                                                                    }
+                                                                    className="text-[#3D7690] hover:underline cursor-pointer"
+                                                                >
+                                                                    + Add Case
+                                                                </button>
+                                                            </div>
+                                                            {cases.map(({ tc, tIdx }) => (
+                                                                <div key={tIdx} className="grid grid-cols-2 gap-1.5">
+                                                                    <input
+                                                                        type="text"
+                                                                        value={tc.input || ''}
+                                                                        onChange={(e) => {
+                                                                            const next = (cd.testCases || []).map((c, i) =>
+                                                                                i === tIdx ? { ...c, input: e.target.value } : c
+                                                                            );
+                                                                            updateCd({ testCases: next });
+                                                                        }}
+                                                                        placeholder="Input"
+                                                                        className="h-8 px-2 rounded bg-white border border-slate-200 font-mono text-[11px]"
+                                                                    />
+                                                                    <input
+                                                                        type="text"
+                                                                        value={tc.expectedOutput || ''}
+                                                                        onChange={(e) => {
+                                                                            const next = (cd.testCases || []).map((c, i) =>
+                                                                                i === tIdx ? { ...c, expectedOutput: e.target.value } : c
+                                                                            );
+                                                                            updateCd({ testCases: next });
+                                                                        }}
+                                                                        placeholder="Expected Output"
+                                                                        className="h-8 px-2 rounded bg-white border border-slate-200 font-mono text-[11px]"
+                                                                    />
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+
+                                            {/* Light Sample Code Editor */}
+                                            <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                                                <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-1.5">
+                                                    <span className="font-semibold text-slate-600 mr-1">Sample Code:</span>
+                                                    {allowedLangs.map((langId) => (
+                                                        <button
+                                                            key={langId}
+                                                            type="button"
+                                                            onClick={() => setActiveCodingLangTab((p) => ({ ...p, [qIdx]: langId }))}
+                                                            className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
+                                                                activeLang === langId
+                                                                    ? 'bg-[#5899B5] text-white'
+                                                                    : 'bg-white border border-slate-200 text-slate-600'
+                                                            }`}
+                                                        >
+                                                            {CODING_LANGUAGES.find((l) => l.id === langId)?.short || langId}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <textarea
+                                                    rows="4"
+                                                    value={cd.starterCodes?.[activeLang] || ''}
+                                                    onChange={(e) =>
+                                                        updateCd({
+                                                            starterCodes: { ...(cd.starterCodes || {}), [activeLang]: e.target.value }
+                                                        })
+                                                    }
+                                                    className="w-full p-3 bg-white font-mono text-xs text-slate-800 outline-none"
+                                                />
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                ) : activeStep.id === 'questions' ? (
+                    /* STEP: MCQ & OBJECTIVE SECTION — QUESTION BANK SCHEDULER + EXCEL UPLOAD + MANUAL BUILDER */
+                    <div className="space-y-5">
+                        {/* Schedule / Pull Directly from Question Bank (Course, Modules, MCQ/Coding Counts & Marks, Randomizer) */}
+                        <div className="bg-white rounded-2xl border border-[#5899B5]/40 p-5 space-y-3.5">
+                            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                                <div className="flex items-start gap-3.5">
+                                    <div className="w-11 h-11 rounded-xl bg-sky-50 border border-sky-200 text-[#3D7690] flex items-center justify-center shrink-0">
+                                        <Database size={20} />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-sm font-semibold text-slate-900">
+                                            Schedule Practice Paper from Question Bank (Manual or Random)
+                                        </h3>
+                                        <p className="text-xs text-slate-500 mt-0.5">
+                                            Choose Course &amp; Modules (or leave open for Random across the bank), pick exact MCQ &amp; Coding counts + marks, and track the paper blueprint automatically.
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setBankModalOpen(true)}
+                                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold cursor-pointer transition shrink-0"
+                                >
+                                    <Shuffle size={14} />
+                                    Schedule from Question Bank
+                                </button>
+                            </div>
+
+                            {examForm.questionBankBlueprint?.connected && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-xs text-slate-700">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                                        <span className="font-semibold text-emerald-800">
+                                            Question Bank Track ({examForm.questionBankBlueprint.generationMode === 'random' ? 'Random' : 'Manual'}):
+                                        </span>
+                                        <span>{examForm.questionBankBlueprint.sourceCourseName || 'All Courses'}</span>
+                                        {examForm.questionBankBlueprint.selectedModules?.length > 0 && (
+                                            <span className="text-slate-500">
+                                                • Modules {examForm.questionBankBlueprint.selectedModules.join(', ')}
+                                            </span>
+                                        )}
+                                        <span className="text-slate-500">
+                                            • {examForm.questionBankBlueprint.mcqCount || 0} MCQ
+                                            {examForm.questionBankBlueprint.mcqMarks ? ` (${examForm.questionBankBlueprint.mcqMarks}m)` : ''}
+                                            {' + '}
+                                            {examForm.questionBankBlueprint.codingCount || 0} Coding
+                                            {examForm.questionBankBlueprint.codingMarks ? ` (${examForm.questionBankBlueprint.codingMarks}m)` : ''}
+                                        </span>
+                                    </div>
+                                    <span className="text-[11px] font-mono font-semibold text-emerald-700">
+                                        {(examForm.questions || []).filter((q) => q.sourceBankId).length} linked Qs
+                                    </span>
+                                </div>
+                            )}
+                        </div>
+
                         {/* Excel Question Paper Import & Template Bar */}
-                        <div className="bg-white rounded-2xl border border-[#5899B5]/35 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                             <div className="flex items-start gap-3.5">
                                 <div className="w-11 h-11 rounded-xl bg-[#5899B5]/10 border border-[#5899B5]/25 text-[#3D7690] flex items-center justify-center shrink-0">
                                     <FileSpreadsheet size={20} />
@@ -1257,18 +1869,18 @@ const AdminPracticeExams = () => {
                             </button>
                         </div>
 
-                        {examForm.questions.length === 0 ? (
+                        {mcqPracticeItems.length === 0 ? (
                             <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center space-y-2">
                                 <p className="text-sm font-medium text-slate-700">
-                                    No questions added yet
+                                    No MCQ / Objective questions added yet
                                 </p>
                                 <p className="text-xs text-slate-500">
-                                    Upload an Excel/CSV question paper using the template above, or click "Add Question Manually".
+                                    Schedule from Question Bank, upload an Excel/CSV paper, click &ldquo;Add Question Manually&rdquo;, or enable Per-Student Dynamic Random Paper in Tab 1.
                                 </p>
                             </div>
                         ) : (
                             <div className="space-y-4">
-                                {examForm.questions.map((q, qIdx) => {
+                                {mcqPracticeItems.map(({ q, idx: qIdx }) => {
                                     const updateQ = (patch) => {
                                         setExamForm((prev) => {
                                             const copy = [...prev.questions];
@@ -1283,9 +1895,17 @@ const AdminPracticeExams = () => {
                                             className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3 text-xs"
                                         >
                                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <span className="px-2.5 py-1 rounded-lg bg-[#5899B5]/10 text-[#3D7690] font-semibold">
-                                                    Question #{qIdx + 1}
-                                                </span>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="px-2.5 py-1 rounded-lg bg-[#5899B5]/10 text-[#3D7690] font-semibold">
+                                                        Question #{qIdx + 1}
+                                                    </span>
+                                                    {q.sourceBankId && (
+                                                        <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10.5px] font-semibold inline-flex items-center gap-1">
+                                                            <Database size={10} />
+                                                            Bank {q.sourceModuleName ? `· ${q.sourceModuleName}` : ''}
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <div className="flex flex-wrap items-center gap-2">
                                                     <select
                                                         value={q.type}
@@ -1313,6 +1933,7 @@ const AdminPracticeExams = () => {
                                                         <option value="true_false">True / False</option>
                                                         <option value="numeric">Numeric Answer</option>
                                                         <option value="fill_blank">Fill in the Blank</option>
+                                                        <option value="coding">Programming / Coding</option>
                                                     </select>
                                                     <input
                                                         type="number"
@@ -1351,7 +1972,37 @@ const AdminPracticeExams = () => {
                                                 className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#5899B5] outline-none"
                                             />
 
-                                            {q.type === 'numeric' || q.type === 'fill_blank' ? (
+                                            {q.type === 'coding' ? (
+                                                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2 text-xs">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <span className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                                                            <Code2 size={14} className="text-[#3D7690]" />
+                                                            {q.codingDetails?.title || 'Programming Problem'}
+                                                        </span>
+                                                        <span className="text-[11px] font-mono text-slate-500">
+                                                            {(q.codingDetails?.testCases || []).filter((t) => !t.isHidden).length} Public ·{' '}
+                                                            {(q.codingDetails?.testCases || []).filter((t) => t.isHidden).length} Private tests
+                                                        </span>
+                                                    </div>
+                                                    {q.codingDetails?.constraints && (
+                                                        <p className="text-[11px] font-mono text-slate-600">
+                                                            <b>Constraints:</b> {q.codingDetails.constraints}
+                                                        </p>
+                                                    )}
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {(q.codingDetails?.allowedLanguages || ['python', 'javascript'])
+                                                            .filter((l) => ['python', 'javascript'].includes(l))
+                                                            .map((lang) => (
+                                                            <span
+                                                                key={lang}
+                                                                className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10.5px] font-mono text-slate-600 uppercase"
+                                                            >
+                                                                {lang}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            ) : q.type === 'numeric' || q.type === 'fill_blank' ? (
                                                 <div>
                                                     <label className="font-medium text-slate-600">
                                                         Correct Answer Text / Value *
@@ -1448,7 +2099,356 @@ const AdminPracticeExams = () => {
                             </div>
                         )}
                     </div>
+                ) : activeStep.id === 'security' ? (
+                    /* STEP: MANUAL SECURITY, ANTI-CHEAT & MOCK PROCTORING */
+                    <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 space-y-6">
+                        <div>
+                            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                                <ShieldAlert size={18} className="text-[#5899B5]" /> Manual Security, Anti-Cheat &amp; Mock Proctoring
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-1">
+                                Manually configure copy-paste, tab switch limits, DevTools, screenshots, browser extensions, fullscreen, and mock Camera/Mic/Screenshare permissions.
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
+                            {[
+                                {
+                                    key: 'allowCopyPaste',
+                                    label: 'Allow Copy & Paste',
+                                    desc: 'If enabled, students can copy, paste & right-click freely'
+                                },
+                                {
+                                    key: 'blockTabSwitch',
+                                    label: 'Enforce Tab Switch Detection',
+                                    desc: 'Track & block switching tabs or losing window focus'
+                                },
+                                {
+                                    key: 'blockDevTools',
+                                    label: 'Block DevTools & Inspect',
+                                    desc: 'Block F12, Ctrl+Shift+I/J/C, View Source & docked DevTools'
+                                },
+                                {
+                                    key: 'blockScreenshots',
+                                    label: 'Block Screenshots & PrintScreen',
+                                    desc: 'Trigger screen blackout on PrintScreen / snip shortcuts'
+                                },
+                                {
+                                    key: 'blockExtensions',
+                                    label: 'Block Browser Extensions',
+                                    desc: 'Scan & block AI / overlay extensions before & during exam'
+                                },
+                                {
+                                    key: 'requireFullscreen',
+                                    label: 'Require Fullscreen Mode',
+                                    desc: 'Force fullscreen entry & pause exam if student exits fullscreen'
+                                }
+                            ].map((item) => (
+                                <label
+                                    key={item.key}
+                                    className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition ${
+                                        examForm.settings?.[item.key]
+                                            ? 'bg-sky-50/70 border-[#5899B5]/50'
+                                            : 'bg-slate-50 border-slate-200 hover:bg-white'
+                                    }`}
+                                >
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(examForm.settings?.[item.key])}
+                                        onChange={(e) =>
+                                            setExamForm({
+                                                ...examForm,
+                                                settings: {
+                                                    ...examForm.settings,
+                                                    [item.key]: e.target.checked
+                                                }
+                                            })
+                                        }
+                                        className="mt-0.5 w-4 h-4 accent-[#5899B5]"
+                                    />
+                                    <div>
+                                        <span className="font-semibold text-slate-800 block">{item.label}</span>
+                                        <span className="text-[11px] text-slate-500 mt-0.5 block leading-relaxed">{item.desc}</span>
+                                    </div>
+                                </label>
+                            ))}
+                        </div>
+
+                        {examForm.settings?.blockTabSwitch && (
+                            <div className="flex flex-wrap items-center gap-3.5 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                                <label className="font-semibold text-slate-700">
+                                    Max Tab Switches / Violations Before Auto-Submit:
+                                </label>
+                                <input
+                                    type="number"
+                                    min="0"
+                                    max="20"
+                                    value={examForm.settings?.maxTabSwitches ?? 3}
+                                    onChange={(e) =>
+                                        setExamForm({
+                                            ...examForm,
+                                            settings: {
+                                                ...examForm.settings,
+                                                maxTabSwitches: Math.max(0, Number(e.target.value) || 0)
+                                            }
+                                        })
+                                    }
+                                    className="w-24 h-10 px-3 rounded-lg bg-white border border-slate-200 font-mono font-bold text-center text-sm"
+                                />
+                                <span className="text-slate-500">
+                                    (Set <b>0</b> for warn-only / unlimited; default <b>3</b> strikes auto-submits)
+                                </span>
+                            </div>
+                        )}
+
+                        {/* Mock Device Permissions */}
+                        <div className="pt-5 border-t border-slate-100 space-y-3">
+                            <span className="block text-sm font-bold text-slate-800">
+                                Mock Device Permissions (Camera / Microphone / Screenshare)
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
+                                {[
+                                    { key: 'requireWebcam', label: 'Require Camera (Mock)', desc: 'Shows camera permission check & Cam Active badge', icon: Video },
+                                    { key: 'requireMic', label: 'Require Microphone (Mock)', desc: 'Shows microphone check & Mic Active badge', icon: Mic },
+                                    { key: 'requireScreenshare', label: 'Require Screenshare (Mock)', desc: 'Shows screen share check & Screen Active badge', icon: Monitor }
+                                ].map((dev) => {
+                                    const DevIcon = dev.icon;
+                                    const on = Boolean(examForm.settings?.[dev.key]);
+                                    return (
+                                        <label
+                                            key={dev.key}
+                                            className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition ${
+                                                on
+                                                    ? 'bg-sky-50 border-[#5899B5] text-[#3D7690]'
+                                                    : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
+                                            }`}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={on}
+                                                onChange={(e) =>
+                                                    setExamForm({
+                                                        ...examForm,
+                                                        settings: {
+                                                            ...examForm.settings,
+                                                            [dev.key]: e.target.checked
+                                                        }
+                                                    })
+                                                }
+                                                className="mt-0.5 w-4 h-4 accent-[#5899B5]"
+                                            />
+                                            <div>
+                                                <span className="font-semibold flex items-center gap-1.5">
+                                                    <DevIcon size={14} /> {dev.label}
+                                                </span>
+                                                <span className="text-[11px] text-slate-500 mt-1 block">{dev.desc}</span>
+                                            </div>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                ) : (
+                    /* FINAL STEP: REVIEW & PUBLISH PRACTICE EXAM */
+                    <div className="space-y-5">
+                        {publishWarnings.length > 0 && (
+                            <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+                                <div className="font-bold flex items-center gap-1.5 text-sm">
+                                    <AlertTriangle size={16} /> Please check before publishing:
+                                </div>
+                                <ul className="list-disc pl-5 space-y-1">
+                                    {publishWarnings.map((w, i) => (
+                                        <li key={i}>{w}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 space-y-6">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5899B5]">
+                                        Final Check
+                                    </span>
+                                    <h2 className="text-lg font-bold text-slate-900 mt-0.5">
+                                        Practice Exam Summary &amp; Publish
+                                    </h2>
+                                </div>
+                                <span className="px-3.5 py-1.5 rounded-xl bg-sky-50 border border-sky-200 text-[#3D7690] text-xs font-bold">
+                                    {grandTotalQuestions} Questions · {grandTotalMarks} Total Marks
+                                </span>
+                            </div>
+
+                            {/* Key Metadata Grid */}
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                                <div>
+                                    <span className="text-slate-400 block">Exam Title</span>
+                                    <span className="font-bold text-slate-900 mt-0.5 block">{examForm.title || '—'}</span>
+                                </div>
+                                <div>
+                                    <span className="text-slate-400 block">Timer &amp; Attempts</span>
+                                    <span className="font-bold text-slate-900 mt-0.5 block">
+                                        {examForm.durationMinutes > 0 ? `${examForm.durationMinutes} min` : 'Untimed'} ·{' '}
+                                        {examForm.maxAttempts > 0 ? `${examForm.maxAttempts} attempt(s)` : 'Unlimited'}
+                                    </span>
+                                </div>
+                                <div>
+                                    <span className="text-slate-400 block">Allotment</span>
+                                    <span className="font-bold text-slate-900 mt-0.5 block">{renderTargetBadge(examForm)}</span>
+                                </div>
+                                <div>
+                                    <span className="text-slate-400 block">Visibility &amp; Lock</span>
+                                    <span className="font-bold text-slate-900 mt-0.5 block">
+                                        {examForm.isHidden ? 'Hidden' : 'Visible'} · {examForm.isLocked ? 'Locked' : 'Unlocked'}
+                                    </span>
+                                </div>
+                            </div>
+
+                            {/* Paper Mode Section Breakdown */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                                <div className="p-4 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-3">
+                                    <div>
+                                        <span className="font-bold text-slate-900 block">
+                                            Section A: MCQ &amp; Objective ({mcqMode === 'random' ? 'Random / Student' : mcqMode === 'fixed' ? 'Fixed' : 'None'})
+                                        </span>
+                                        <span className="text-slate-500 mt-0.5 block">
+                                            {totalMcqCount} question(s) · {totalMcqMarks} marks
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => goToStep(mcqMode === 'fixed' ? 'questions' : 'paper_mode')}
+                                        className="text-[#3D7690] font-semibold hover:underline cursor-pointer"
+                                    >
+                                        Edit
+                                    </button>
+                                </div>
+                                <div className="p-4 rounded-xl border border-[#5899B5]/35 bg-white flex items-center justify-between gap-3">
+                                    <div>
+                                        <span className="font-bold text-[#3D7690] flex items-center gap-1.5">
+                                            <Code2 size={14} /> Section B: Coding ({codingMode === 'random' ? 'Random / Student' : codingMode === 'fixed' ? 'Fixed' : 'None'})
+                                        </span>
+                                        <span className="text-slate-500 mt-0.5 block">
+                                            {totalCodingCount} coding problem(s) · {totalCodingMarks} marks
+                                        </span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => goToStep(codingMode === 'fixed' ? 'coding' : 'paper_mode')}
+                                        className="text-[#3D7690] font-semibold hover:underline cursor-pointer"
+                                    >
+                                        Edit
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Security & Proctoring Summary Badges */}
+                            <div className="pt-4 border-t border-slate-100 space-y-2.5 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-bold text-slate-800">Active Security &amp; Proctoring Rules</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => goToStep('security')}
+                                        className="text-[#3D7690] font-semibold hover:underline cursor-pointer"
+                                    >
+                                        Edit Security
+                                    </button>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    <span className="px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700">
+                                        Copy/Paste: {examForm.settings?.allowCopyPaste ? 'Allowed' : 'Blocked'}
+                                    </span>
+                                    <span className="px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700">
+                                        Tab Switch:{' '}
+                                        {examForm.settings?.blockTabSwitch === false
+                                            ? 'Disabled'
+                                            : examForm.settings?.maxTabSwitches > 0
+                                            ? `Max ${examForm.settings.maxTabSwitches} strike(s)`
+                                            : 'Warn Only'}
+                                    </span>
+                                    <span className="px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700">
+                                        DevTools: {examForm.settings?.blockDevTools === false ? 'Allowed' : 'Blocked'}
+                                    </span>
+                                    <span className="px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700">
+                                        Screenshots: {examForm.settings?.blockScreenshots === false ? 'Allowed' : 'Blocked'}
+                                    </span>
+                                    <span className="px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 font-medium text-slate-700">
+                                        Fullscreen: {examForm.settings?.requireFullscreen === false ? 'Optional' : 'Required'}
+                                    </span>
+                                    {examForm.settings?.requireWebcam && (
+                                        <span className="px-3 py-1 rounded-lg bg-sky-50 border border-sky-200 font-semibold text-[#3D7690]">
+                                            Camera (Mock)
+                                        </span>
+                                    )}
+                                    {examForm.settings?.requireMic && (
+                                        <span className="px-3 py-1 rounded-lg bg-sky-50 border border-sky-200 font-semibold text-[#3D7690]">
+                                            Mic (Mock)
+                                        </span>
+                                    )}
+                                    {examForm.settings?.requireScreenshare && (
+                                        <span className="px-3 py-1 rounded-lg bg-sky-50 border border-sky-200 font-semibold text-[#3D7690]">
+                                            Screenshare (Mock)
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 )}
+
+                {/* Bottom Wizard Navigation Bar (Back -> Next -> Publish at the End!) */}
+                <div className="bg-white rounded-2xl border border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                    <button
+                        type="button"
+                        disabled={!prevStep}
+                        onClick={() => prevStep && goToStep(prevStep.id)}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 hover:border-[#5899B5] text-xs font-semibold text-slate-700 disabled:opacity-0 cursor-pointer transition"
+                    >
+                        <ArrowLeft size={14} /> Back{prevStep ? `: ${prevStep.label}` : ''}
+                    </button>
+
+                    <span className="text-xs text-slate-400 font-medium hidden sm:inline">
+                        Step {activeStepIdx + 1} of {wizardSteps.length} — {activeStep.label}
+                    </span>
+
+                    {nextStep ? (
+                        <button
+                            type="button"
+                            onClick={() => goToStep(nextStep.id)}
+                            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs sm:text-sm font-semibold cursor-pointer transition shadow-xs"
+                        >
+                            Next: {nextStep.label} <ArrowRight size={15} />
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            disabled={saving || publishWarnings.length > 0}
+                            onClick={handleSaveExam}
+                            className="inline-flex items-center gap-2 px-7 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs sm:text-sm font-semibold cursor-pointer transition shadow-xs"
+                        >
+                            {saving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+                            {saving
+                                ? 'Publishing...'
+                                : editingExamId
+                                ? 'Update & Publish Practice Exam'
+                                : 'Publish Practice Exam'}
+                        </button>
+                    )}
+                </div>
+
+                <ExamQuestionBankConnectorModal
+                    isOpen={bankModalOpen}
+                    onClose={() => setBankModalOpen(false)}
+                    token={token}
+                    targetType="practice"
+                    colleges={colleges}
+                    collegeId={isolatedCollegeId || (isCollegeAdmin && colleges[0] ? colleges[0]._id : '')}
+                    lockCollege={Boolean(isolatedCollegeId) || isCollegeAdmin}
+                    defaultProgrammingMode={bankDefaultMode}
+                    existingQuestions={examForm.questions || []}
+                    onImportQuestions={handlePracticeBankImport}
+                />
             </motion.div>
         );
     }
@@ -1823,8 +2823,26 @@ const AdminPracticeExams = () => {
                                                     : 'Unlimited'}
                                             </span>
                                             <span className="px-2 py-0.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-600">
-                                                {ex.questionCount || 0} Qs • {ex.totalMarks || 0} Marks
+                                                {ex.questionCount || 0} Qs
+                                                {ex.codingCount > 0 ? ` (${ex.mcqCount || 0} MCQ · ${ex.codingCount} Code)` : ''}
+                                                {' • '}
+                                                {ex.totalMarks || 0} Marks
                                             </span>
+                                            {ex.dynamicBankPaper?.enabled ? (
+                                                <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 inline-flex items-center gap-1 font-medium">
+                                                    <Shuffle size={10} />
+                                                    {ex.dynamicBankPaper.mcqMode === 'random' && ex.dynamicBankPaper.codingMode === 'fixed'
+                                                        ? 'MCQ Random · Code Fixed'
+                                                        : ex.dynamicBankPaper.mcqMode === 'fixed' && ex.dynamicBankPaper.codingMode === 'random'
+                                                        ? 'MCQ Fixed · Code Random'
+                                                        : 'Live Random / Student'}
+                                                </span>
+                                            ) : ex.questionBankBlueprint?.connected ? (
+                                                <span className="px-2 py-0.5 rounded-lg bg-sky-50 border border-sky-200 text-[#3D7690] inline-flex items-center gap-1 font-medium">
+                                                    <Database size={10} />
+                                                    QB {ex.questionBankBlueprint.generationMode === 'random' ? 'Random' : 'Manual'}
+                                                </span>
+                                            ) : null}
                                         </div>
 
                                         <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1">
@@ -1980,8 +2998,8 @@ const AdminPracticeExams = () => {
                             </div>
 
                             {/* Category Allotment Scope */}
-                            <div className="space-y-2 pt-2 border-t border-slate-100">
-                                <label className="font-medium text-slate-600">
+                            <div className="space-y-2.5 pt-3 border-t border-slate-100">
+                                <label className="block font-medium text-slate-600 mb-1">
                                     Allot Category To:
                                 </label>
                                 <div className="grid grid-cols-3 gap-2">

@@ -12,7 +12,7 @@ const SARCASTIC_EVICTION_QUOTES = [
         badge: 'CLONE DETECTED • MAX 1 LOGIN ALLOWED',
         title: 'Plot Twist: You Just Kicked Yourself Out.',
         bubbleLeft: 'WAIT, THAT’S ME?!',
-        bubbleRight: 'BYE TWIN, MY TURN 💀',
+        bubbleRight: 'BYE TWIN, MY TURN',
         message:
             'A shiny new login was detected on another device, which means this older session has officially lost the Hunger Games. Unless you unlocked shadow-clone jutsu, only 1 active login is allowed!',
         subtext:
@@ -22,7 +22,7 @@ const SARCASTIC_EVICTION_QUOTES = [
         badge: 'EVICTED • 1 HUMAN = 1 SESSION',
         title: 'Whoa There, Multiverse Traveler! One Device At A Time.',
         bubbleLeft: 'BRO MY EXAM?!',
-        bubbleRight: 'NEW TAB WHO DIS ⚡',
+        bubbleRight: 'NEW TAB WHO DIS',
         message:
             'Your account just signed in somewhere else. Our strict 1-login-per-human policy has retired this tab Effective Immediately™.',
         subtext:
@@ -31,8 +31,8 @@ const SARCASTIC_EVICTION_QUOTES = [
     {
         badge: 'SESSION HIJACKED BY… YOU? • SINGLE LOGIN POLICY',
         title: 'Nice Try, Twin! You Can’t Be In Two Places At Once.',
-        bubbleLeft: 'I GOT YEETED 💀',
-        bubbleRight: 'IMPOSTOR WINS 👑',
+        bubbleLeft: 'I GOT YEETED',
+        bubbleRight: 'IMPOSTOR WINS',
         message:
             'Someone (hopefully you) just logged in with your credentials on another browser or device, so we politely booted this session out the door.',
         subtext:
@@ -72,7 +72,7 @@ export const triggerSessionReplacedEvent = (role = 'student', evictedToken = nul
  * - Right: Smug Doodle Cat / Impostor Twin wearing crown & sunglasses at the new laptop
  * - Floating interactive doodle flames, bolts, stars & hearts that pop when clicked!
  */
-const SarcasticDoodleEvictionScene = ({ bubbleLeft = 'I GOT YEETED 💀', bubbleRight = 'MY TURN BRO ⚡' }) => {
+const SarcasticDoodleEvictionScene = ({ bubbleLeft = 'I GOT YEETED', bubbleRight = 'MY TURN BRO' }) => {
     const [boilFrame, setBoilFrame] = useState(0);
     const [pokedChar, setPokedChar] = useState(null); // 'left' | 'right' | null
 
@@ -302,7 +302,7 @@ const SarcasticDoodleEvictionScene = ({ bubbleLeft = 'I GOT YEETED 💀', bubble
                             fontWeight="900"
                             fill="#FFFFFF"
                         >
-                            401 💀
+                            401
                         </text>
 
                         {/* Flailing Arms */}
@@ -787,7 +787,7 @@ const SessionEnforcementGuard = () => {
     }, [activeToken, activeUserId, activeRole, currentSessionId]);
 
     const handleConfirmRedirect = () => {
-        const target = evictionModal.role === 'student' ? '/portal#login' : '/console/admin';
+        const target = evictionModal.role === 'student' ? '/login' : '/console/admin';
         setEvictionModal((prev) => ({ ...prev, open: false }));
         navigate(target, { replace: true });
     };

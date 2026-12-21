@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline } from '../../components/landing/LandingFx';
+import { HeadingSvgStyles, SupportAvatarSvg } from '../../components/landing/HeadingSvgs';
 
 const FAQ_CATEGORIES = [
     { id: 'all', label: 'All Questions (12)' },
@@ -137,6 +138,7 @@ const FaqPage = () => {
     return (
         <MotionConfig reducedMotion="user">
             <PublicLayout>
+                <HeadingSvgStyles />
                 {/* ══════════════════════════════════════════════════════════════════
                     HERO SECTION
                    ══════════════════════════════════════════════════════════════════ */}
@@ -147,7 +149,7 @@ const FaqPage = () => {
                                 <Reveal>
                                     <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs text-[12px] font-semibold text-slate-700 mb-5">
                                         <HelpCircle className="w-3.5 h-3.5 text-[#004AAD]" />
-                                        <span>Student Help Center & FAQ</span>
+                                        <span>Student Help Center &amp; FAQ</span>
                                     </div>
                                 </Reveal>
 
@@ -271,6 +273,17 @@ const FaqPage = () => {
                    ══════════════════════════════════════════════════════════════════ */}
                 <section className="py-16 sm:py-20 bg-[#F8FAFC] border-b border-slate-200/80">
                     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+                        <div className="flex flex-col sm:flex-row items-center justify-center gap-5 mb-8 text-center sm:text-left">
+                            <SupportAvatarSvg />
+                            <div>
+                                <p className="text-xs font-bold uppercase tracking-wider text-[#004AAD] mb-1">
+                                    Browse Questions by Topic
+                                </p>
+                                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                                    Answers to the most common student queries
+                                </h2>
+                            </div>
+                        </div>
                         {/* Category Tabs */}
                         <div className="flex flex-wrap items-center justify-center gap-2 mb-10">
                             {FAQ_CATEGORIES.map((cat) => {
@@ -377,7 +390,7 @@ const FaqPage = () => {
                                     </p>
                                     <div className="flex flex-wrap items-center gap-3">
                                         <Link
-                                            to="/#login"
+                                            to="/login"
                                             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#004AAD] hover:bg-[#003882] text-white text-sm font-semibold shadow-xs transition-all"
                                         >
                                             <span>Go to Login & Password Reset</span>

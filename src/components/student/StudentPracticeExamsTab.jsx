@@ -28,7 +28,10 @@ import {
     RefreshCw,
     Eye,
     Loader2,
-    AlertTriangle
+    AlertTriangle,
+    Video,
+    Mic,
+    Monitor
 } from 'lucide-react';
 import useStudentAuthStore from '../../store/studentAuthStore';
 import { useToastStore } from '../../store/toastStore';
@@ -263,6 +266,11 @@ const StudentPracticeExamsTab = () => {
     const [enteringFullscreen, setEnteringFullscreen] = useState(false);
     const [briefingBannerIdx, setBriefingBannerIdx] = useState(0);
     const [detectedExtensions, setDetectedExtensions] = useState([]);
+    const [mockDeviceChecks, setMockDeviceChecks] = useState({
+        webcam: false,
+        mic: false,
+        screenshare: false
+    });
 
     // Active Practice Runner State
     const [activeExam, setActiveExam] = useState(null);
@@ -274,6 +282,8 @@ const StudentPracticeExamsTab = () => {
     const [isPaused, setIsPaused] = useState(false);
     const [fullscreenLost, setFullscreenLost] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [runningCodeTest, setRunningCodeTest] = useState(false);
+    const [codeTestResults, setCodeTestResults] = useState({});
 
     // Anti-Cheat Security State
     const [violations, setViolations] = useState(EMPTY_VIOLATIONS);
@@ -367,7 +377,8 @@ const StudentPracticeExamsTab = () => {
                     {
                         responses: responsesRef.current,
                         timeTakenSeconds: elapsedRef.current,
-                        violations: payloadViolations
+                        violations: payloadViolations,
+                        paperSessionId: activeExam.paperSessionId || null
                     },
                     { headers: authHeaders }
                 );
@@ -420,18 +431,25 @@ const StudentPracticeExamsTab = () => {
             violationsRef.current = next;
             setViolations(next);
 
+            const s = activeExam.settings || {};
+            const maxStrikes =
+                s.maxTabSwitches !== undefined && s.maxTabSwitches !== null
+                    ? Number(s.maxTabSwitches)
+                    : MAX_VIOLATION_STRIKES;
+
             const copy = SARCASTIC_VIOLATION_COPY[type] || {
                 title: 'Security Violation Detected!',
                 body: 'Prohibited action blocked during your practice exam.'
             };
 
-            if (next.totalViolations >= MAX_VIOLATION_STRIKES) {
+            if (maxStrikes > 0 && next.totalViolations >= maxStrikes) {
                 autoSubmitFiredRef.current = true;
                 setSecurityModal({
                     type,
-                    title: 'Strike 3 / 3 — Exam Auto-Submitting!',
-                    body: `${copy.body} You reached the maximum ${MAX_VIOLATION_STRIKES} proctoring strikes. Submitting your paper now.`,
-                    total: next.totalViolations
+                    title: `Strike ${next.totalViolations} / ${maxStrikes} — Exam Auto-Submitting!`,
+                    body: `${copy.body} You reached the maximum ${maxStrikes} proctoring strike(s). Submitting your paper now.`,
+                    total: next.totalViolations,
+                    limit: maxStrikes
                 });
                 setTimeout(() => {
                     handleSubmitExam(true, 'violation');
@@ -441,7 +459,8 @@ const StudentPracticeExamsTab = () => {
                     type,
                     title: copy.title,
                     body: customDetail ? `${copy.body} (${customDetail})` : copy.body,
-                    total: next.totalViolations
+                    total: next.totalViolations,
+                    limit: maxStrikes
                 });
             }
         },
@@ -458,29 +477,42 @@ const StudentPracticeExamsTab = () => {
         setTimeout(() => setScreenshotBlackout(false), 2600);
     }, []);
 
-    /* ─────────────────── FULL PROCTORING & ANTI-CHEAT LOCKDOWN EFFECT ─────────────────── */
+    /* ─────────────────── MANUAL-CONFIGURED PROCTORING & ANTI-CHEAT LOCKDOWN EFFECT ─────────────────── */
     useEffect(() => {
         if (!activeExam) return;
+        const s = activeExam.settings || {};
+        const allowCopyPaste = Boolean(s.allowCopyPaste);
+        const blockTabSwitch = s.blockTabSwitch !== false;
+        const blockDevTools = s.blockDevTools !== false;
+        const blockScreenshots = s.blockScreenshots !== false;
+        const blockExtensions = s.blockExtensions !== false;
+        const requireFullscreen = s.requireFullscreen !== false;
 
-        // Inject @media print blocker while exam is active
-        const styleEl = document.createElement('style');
-        styleEl.id = 'ethnotech-practice-no-print';
-        styleEl.textContent = `@media print { html, body { display: none !important; visibility: hidden !important; } }`;
-        document.head.appendChild(styleEl);
+        // Inject @media print blocker when screenshot/print blocking is enabled
+        let styleEl = null;
+        if (blockScreenshots) {
+            styleEl = document.createElement('style');
+            styleEl.id = 'ethnotech-practice-no-print';
+            styleEl.textContent = `@media print { html, body { display: none !important; visibility: hidden !important; } }`;
+            document.head.appendChild(styleEl);
+        }
 
         const handleVisibilityChange = () => {
+            if (!blockTabSwitch) return;
             if (document.visibilityState === 'hidden') {
-                triggerScreenshotBlackout();
+                if (blockScreenshots) triggerScreenshotBlackout();
                 recordSecurityViolation('tabSwitches');
             }
         };
 
         const handleWindowBlur = () => {
-            triggerScreenshotBlackout();
+            if (!blockTabSwitch) return;
+            if (blockScreenshots) triggerScreenshotBlackout();
             recordSecurityViolation('tabSwitches');
         };
 
         const handleFullscreenChange = () => {
+            if (!requireFullscreen) return;
             if (!isDocumentFullscreen()) {
                 setFullscreenLost(true);
                 recordSecurityViolation('fullscreenExits');
@@ -490,16 +522,19 @@ const StudentPracticeExamsTab = () => {
         };
 
         const handleCopyCutPaste = (e) => {
+            if (allowCopyPaste) return;
             e.preventDefault();
             recordSecurityViolation('copyPasteAttempts');
         };
 
         const handleContextMenu = (e) => {
+            if (allowCopyPaste) return;
             e.preventDefault();
             recordSecurityViolation('copyPasteAttempts', 'Right-click menu disabled');
         };
 
         const handleDragOrSelect = (e) => {
+            if (allowCopyPaste) return;
             const tag = String(e.target?.tagName || '').toLowerCase();
             if (tag === 'input' || tag === 'textarea') return;
             e.preventDefault();
@@ -509,11 +544,12 @@ const StudentPracticeExamsTab = () => {
             const key = String(e.key || '');
             const lower = key.toLowerCase();
 
-            // 1. Screenshot / Snipping Tool / Print / Save / View-Source
+            // 1. Screenshot / Snipping Tool / Print / Save
             if (
-                key === 'PrintScreen' ||
-                ((e.metaKey || e.ctrlKey) && e.shiftKey && ['s', '3', '4', '5'].includes(lower)) ||
-                ((e.ctrlKey || e.metaKey) && ['p', 's'].includes(lower))
+                blockScreenshots &&
+                (key === 'PrintScreen' ||
+                    ((e.metaKey || e.ctrlKey) && e.shiftKey && ['s', '3', '4', '5'].includes(lower)) ||
+                    ((e.ctrlKey || e.metaKey) && ['p', 's'].includes(lower)))
             ) {
                 e.preventDefault();
                 triggerScreenshotBlackout();
@@ -523,9 +559,10 @@ const StudentPracticeExamsTab = () => {
 
             // 2. DevTools shortcuts (F12, Ctrl/Cmd+Shift+I/J/C, Ctrl/Cmd+U)
             if (
-                key === 'F12' ||
-                ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(lower)) ||
-                ((e.ctrlKey || e.metaKey) && lower === 'u')
+                blockDevTools &&
+                (key === 'F12' ||
+                    ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(lower)) ||
+                    ((e.ctrlKey || e.metaKey) && lower === 'u'))
             ) {
                 e.preventDefault();
                 recordSecurityViolation('devToolsAttempts');
@@ -533,69 +570,74 @@ const StudentPracticeExamsTab = () => {
             }
 
             // 3. Copy / Cut / Paste / Select All / Find
-            if ((e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'a', 'f'].includes(lower)) {
+            if (!allowCopyPaste && (e.ctrlKey || e.metaKey) && ['c', 'v', 'x', 'a', 'f'].includes(lower)) {
                 e.preventDefault();
                 recordSecurityViolation('copyPasteAttempts');
                 return;
             }
 
             // 4. Alt+Tab attempt
-            if (e.altKey && lower === 'tab') {
+            if (blockTabSwitch && e.altKey && lower === 'tab') {
                 e.preventDefault();
-                triggerScreenshotBlackout();
+                if (blockScreenshots) triggerScreenshotBlackout();
                 recordSecurityViolation('tabSwitches');
             }
         };
 
         const handleKeyUp = (e) => {
-            if (e.key === 'PrintScreen') {
+            if (blockScreenshots && e.key === 'PrintScreen') {
                 triggerScreenshotBlackout();
                 recordSecurityViolation('screenshotAttempts');
             }
         };
 
         // Live MutationObserver + Interval for Browser Extensions & Docked DevTools
-        const observer = new MutationObserver((mutations) => {
-            for (const m of mutations) {
-                if (!m.addedNodes?.length) continue;
-                m.addedNodes.forEach((node) => {
-                    if (node.nodeType !== 1) return;
-                    const tag = String(node.tagName || '').toLowerCase();
-                    const id = String(node.id || '').toLowerCase();
-                    const cls = typeof node.className === 'string' ? node.className.toLowerCase() : '';
-                    const combined = `${tag} ${id} ${cls}`;
-                    const zIdx = parseInt(node.style?.zIndex || '0', 10);
+        let observer = null;
+        if (blockExtensions) {
+            observer = new MutationObserver((mutations) => {
+                for (const m of mutations) {
+                    if (!m.addedNodes?.length) continue;
+                    m.addedNodes.forEach((node) => {
+                        if (node.nodeType !== 1) return;
+                        const tag = String(node.tagName || '').toLowerCase();
+                        const id = String(node.id || '').toLowerCase();
+                        const cls = typeof node.className === 'string' ? node.className.toLowerCase() : '';
+                        const combined = `${tag} ${id} ${cls}`;
+                        const zIdx = parseInt(node.style?.zIndex || '0', 10);
 
-                    const matchedSig = KNOWN_EXTENSION_SIGNATURES.find((sig) =>
-                        combined.includes(sig)
-                    );
-                    if (
-                        matchedSig ||
-                        tag.includes('extension') ||
-                        (node.shadowRoot && !id.includes('ethnotech')) ||
-                        (zIdx > 9990 && !id.includes('ethnotech'))
-                    ) {
-                        recordSecurityViolation(
-                            'extensionOverlays',
-                            matchedSig ? `Detected ${matchedSig}` : 'Injected overlay blocked'
+                        const matchedSig = KNOWN_EXTENSION_SIGNATURES.find((sig) =>
+                            combined.includes(sig)
                         );
-                    }
-                });
-            }
-        });
-        observer.observe(document.body, { childList: true, subtree: false });
+                        if (
+                            matchedSig ||
+                            tag.includes('extension') ||
+                            (node.shadowRoot && !id.includes('ethnotech')) ||
+                            (zIdx > 9990 && !id.includes('ethnotech'))
+                        ) {
+                            recordSecurityViolation(
+                                'extensionOverlays',
+                                matchedSig ? `Detected ${matchedSig}` : 'Injected overlay blocked'
+                            );
+                        }
+                    });
+                }
+            });
+            observer.observe(document.body, { childList: true, subtree: false });
+        }
 
         const securityInterval = setInterval(() => {
-            // Docked DevTools dimension check
-            const diffW = window.outerWidth - window.innerWidth;
-            const diffH = window.outerHeight - window.innerHeight;
-            if (diffW > 170 || diffH > 170) {
-                recordSecurityViolation('devToolsAttempts', 'Docked DevTools detected');
+            if (blockDevTools) {
+                const diffW = window.outerWidth - window.innerWidth;
+                const diffH = window.outerHeight - window.innerHeight;
+                if (diffW > 170 || diffH > 170) {
+                    recordSecurityViolation('devToolsAttempts', 'Docked DevTools detected');
+                }
             }
-            // Periodic extension scan
-            const extList = scanForUnauthorizedExtensions();
-            if (extList.length > 0) {
-                recordSecurityViolation('extensionOverlays', `Active: ${extList.join(', ')}`);
+            if (blockExtensions) {
+                const extList = scanForUnauthorizedExtensions();
+                if (extList.length > 0) {
+                    recordSecurityViolation('extensionOverlays', `Active: ${extList.join(', ')}`);
+                }
             }
         }, 3500);
 
@@ -613,8 +655,8 @@ const StudentPracticeExamsTab = () => {
         document.addEventListener('keyup', handleKeyUp, true);
 
         return () => {
-            styleEl.remove();
-            observer.disconnect();
+            if (styleEl) styleEl.remove();
+            if (observer) observer.disconnect();
             clearInterval(securityInterval);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
             window.removeEventListener('blur', handleWindowBlur);
@@ -692,6 +734,7 @@ const StudentPracticeExamsTab = () => {
                 }
                 setReviewAttempt(null);
                 setAcceptedInstructions(false);
+                setMockDeviceChecks({ webcam: false, mic: false, screenshare: false });
                 setBriefingBannerIdx(Math.floor(Math.random() * SARCASTIC_BRIEFING_HEADERS.length));
                 setBriefingExam(loaded);
             }
@@ -700,25 +743,39 @@ const StudentPracticeExamsTab = () => {
         }
     };
 
-    /* ─────────────────── Step 2: Check Extensions, Enter Fullscreen & Launch Exam ─────────────────── */
+    /* ─────────────────── Step 2: Check Configured Shields, Mock Devices, Fullscreen & Launch ─────────────────── */
     const handleAcceptAndEnterFullscreen = async () => {
         if (!briefingExam || !acceptedInstructions) {
             showToast('Tick "I Accept" first — no skipping the fine print!', 'warning');
             return;
         }
 
-        const extFound = runExtensionScan();
-        if (extFound.length > 0) {
-            showToast(
-                `Disable active browser extensions (${extFound.join(', ')}) and click Re-Scan before starting!`,
-                'error'
-            );
+        const bs = briefingExam.settings || {};
+        if (bs.blockExtensions !== false) {
+            const extFound = runExtensionScan();
+            if (extFound.length > 0) {
+                showToast(
+                    `Disable active browser extensions (${extFound.join(', ')}) and click Re-Scan before starting!`,
+                    'error'
+                );
+                return;
+            }
+        }
+
+        if (
+            (bs.requireWebcam && !mockDeviceChecks.webcam) ||
+            (bs.requireMic && !mockDeviceChecks.mic) ||
+            (bs.requireScreenshare && !mockDeviceChecks.screenshare)
+        ) {
+            showToast('Please verify the required proctoring permissions (Camera / Mic / Screenshare) first.', 'warning');
             return;
         }
 
         setEnteringFullscreen(true);
         try {
-            await requestBrowserFullscreen();
+            if (bs.requireFullscreen !== false) {
+                await requestBrowserFullscreen();
+            }
             autoSubmitFiredRef.current = false;
             violationsRef.current = { ...EMPTY_VIOLATIONS };
             lastViolationAtRef.current = {};
@@ -938,6 +995,64 @@ const StudentPracticeExamsTab = () => {
                         )}
                     </div>
 
+                    {/* Mock Device Permissions Gate (Camera / Mic / Screenshare when configured by Admin) */}
+                    {(briefingExam.settings?.requireWebcam ||
+                        briefingExam.settings?.requireMic ||
+                        briefingExam.settings?.requireScreenshare) && (
+                        <div className="p-4 sm:p-5 rounded-2xl bg-sky-50/60 border border-[#5899B5]/35 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#3D7690] flex items-center gap-1.5">
+                                    <ShieldCheck size={15} /> Proctoring Device Permissions (Mock Verification)
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setMockDeviceChecks({ webcam: true, mic: true, screenshare: true })
+                                    }
+                                    className="px-3 py-1.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-[11px] font-semibold cursor-pointer"
+                                >
+                                    Verify All Required Devices
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                                {[
+                                    { key: 'requireWebcam', stateKey: 'webcam', label: 'Camera Access', icon: Video },
+                                    { key: 'requireMic', stateKey: 'mic', label: 'Microphone Access', icon: Mic },
+                                    { key: 'requireScreenshare', stateKey: 'screenshare', label: 'Screen Sharing', icon: Monitor }
+                                ]
+                                    .filter((d) => briefingExam.settings?.[d.key])
+                                    .map((d) => {
+                                        const DevIcon = d.icon;
+                                        const ready = mockDeviceChecks[d.stateKey];
+                                        return (
+                                            <button
+                                                key={d.key}
+                                                type="button"
+                                                onClick={() =>
+                                                    setMockDeviceChecks((p) => ({
+                                                        ...p,
+                                                        [d.stateKey]: !p[d.stateKey]
+                                                    }))
+                                                }
+                                                className={`p-3 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition ${
+                                                    ready
+                                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                                        : 'bg-white border-slate-200 text-slate-700 hover:border-[#5899B5]'
+                                                }`}
+                                            >
+                                                <span className="flex items-center gap-2 font-semibold">
+                                                    <DevIcon size={14} /> {d.label}
+                                                </span>
+                                                <span className="text-[10.5px] font-bold">
+                                                    {ready ? 'Verified' : 'Click to Allow'}
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                            </div>
+                        </div>
+                    )}
+
                     {/* Mandatory "I Accept" Pact Checkbox */}
                     <label
                         className={`flex items-start gap-3 p-4 rounded-2xl border-2 transition cursor-pointer ${
@@ -953,18 +1068,27 @@ const StudentPracticeExamsTab = () => {
                             className="mt-0.5 w-4 h-4 accent-[#5899B5] cursor-pointer shrink-0"
                         />
                         <span className="text-xs sm:text-[13px] leading-relaxed">
-                            <span className="font-semibold text-[#3D7690]">I Accept</span> — I actually read the instructions above, I accept zero tab-switching, zero copy-paste, zero screenshots, and zero extensions (3 strikes = auto-submit), and I am ready for Fullscreen mode.
+                            <span className="font-semibold text-[#3D7690]">I Accept</span> — I read the instructions above and agree to the exam rules configured by my administrator.
                         </span>
                     </label>
 
-                    {/* Mandatory Fullscreen Launch Button */}
+                    {/* Launch Button */}
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
                         <span className="text-[11px] text-slate-400">
-                            Fullscreen is required to begin. Pause button is available inside the exam.
+                            {briefingExam.settings?.requireFullscreen !== false
+                                ? 'Fullscreen is required to begin. Pause button is available inside the exam.'
+                                : 'Ready to start your practice session. Pause button is available inside the exam.'}
                         </span>
                         <button
                             type="button"
-                            disabled={!acceptedInstructions || hasExtensions || enteringFullscreen}
+                            disabled={
+                                !acceptedInstructions ||
+                                (briefingExam.settings?.blockExtensions !== false && hasExtensions) ||
+                                enteringFullscreen ||
+                                (briefingExam.settings?.requireWebcam && !mockDeviceChecks.webcam) ||
+                                (briefingExam.settings?.requireMic && !mockDeviceChecks.mic) ||
+                                (briefingExam.settings?.requireScreenshare && !mockDeviceChecks.screenshare)
+                            }
                             onClick={handleAcceptAndEnterFullscreen}
                             className="px-6 py-3 rounded-2xl bg-[#5899B5] hover:bg-[#3D7690] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed transition shadow-sm"
                         >
@@ -973,7 +1097,9 @@ const StudentPracticeExamsTab = () => {
                             ) : (
                                 <Maximize2 size={15} />
                             )}
-                            Enter Fullscreen & Start Practice Exam
+                            {briefingExam.settings?.requireFullscreen !== false
+                                ? 'Enter Fullscreen & Start Practice Exam'
+                                : 'Start Practice Exam'}
                         </button>
                     </div>
                 </div>
@@ -1055,7 +1181,8 @@ const StudentPracticeExamsTab = () => {
                             </div>
                             <div className="space-y-1.5">
                                 <span className="inline-block px-3 py-0.5 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-mono font-semibold">
-                                    Security Strike {securityModal.total} / {MAX_VIOLATION_STRIKES}
+                                    Security Strike {securityModal.total}
+                                    {securityModal.limit > 0 ? ` / ${securityModal.limit}` : ' (Warning)'}
                                 </span>
                                 <h3 className="text-lg font-semibold text-slate-900">
                                     {securityModal.title}
@@ -1243,8 +1370,82 @@ const StudentPracticeExamsTab = () => {
                             </div>
                         </div>
                     ) : (
-                        /* ACTIVE QUESTION PAPER GRID */
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                        /* ACTIVE QUESTION PAPER GRID (With Separate MCQ & Coding Section Switcher) */
+                        (() => {
+                            const mcqIndices = activeExam.questions
+                                .map((item, idx) => (item.type !== 'coding' ? idx : -1))
+                                .filter((idx) => idx >= 0);
+                            const codingIndices = activeExam.questions
+                                .map((item, idx) => (item.type === 'coding' ? idx : -1))
+                                .filter((idx) => idx >= 0);
+                            const hasBothSections = mcqIndices.length > 0 && codingIndices.length > 0;
+                            const inCodingSection = q.type === 'coding';
+
+                            return (
+                                <div className="space-y-4">
+                                    {/* Separate Section Switcher Bar + Active Mock Proctoring Indicators */}
+                                    {(hasBothSections ||
+                                        activeExam.settings?.requireWebcam ||
+                                        activeExam.settings?.requireMic ||
+                                        activeExam.settings?.requireScreenshare ||
+                                        activeExam.isDynamicRandomPaper) && (
+                                        <div className="bg-white rounded-2xl border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                {hasBothSections && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setCurrentQIdx(mcqIndices[0])}
+                                                            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                                                !inCodingSection
+                                                                    ? 'bg-[#5899B5] text-white border-[#5899B5]'
+                                                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#5899B5]'
+                                                            }`}
+                                                        >
+                                                            Section A: MCQ &amp; Objective ({mcqIndices.length})
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setCurrentQIdx(codingIndices[0])}
+                                                            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                                                                inCodingSection
+                                                                    ? 'bg-[#5899B5] text-white border-[#5899B5]'
+                                                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-[#5899B5]'
+                                                            }`}
+                                                        >
+                                                            <Code2 size={13} />
+                                                            Section B: Coding ({codingIndices.length})
+                                                        </button>
+                                                    </>
+                                                )}
+                                                {activeExam.isDynamicRandomPaper && (
+                                                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+                                                        Unique Randomized Paper
+                                                    </span>
+                                                )}
+                                            </div>
+
+                                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                                {activeExam.settings?.requireWebcam && (
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[#3D7690] font-semibold">
+                                                        <Video size={11} /> Cam Active
+                                                    </span>
+                                                )}
+                                                {activeExam.settings?.requireMic && (
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[#3D7690] font-semibold">
+                                                        <Mic size={11} /> Mic Active
+                                                    </span>
+                                                )}
+                                                {activeExam.settings?.requireScreenshare && (
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-[#3D7690] font-semibold">
+                                                        <Monitor size={11} /> Screen Active
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                             {/* Left 8 Cols: Active Question Card */}
                             <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col justify-between space-y-6">
                                 <AnimatePresence mode="wait">
@@ -1306,7 +1507,202 @@ const StudentPracticeExamsTab = () => {
                                         />
                                     )}
 
-                                    {q.type === 'numeric' || q.type === 'fill_blank' ? (
+                                    {q.type === 'coding' ? (
+                                        (() => {
+                                            const cd = q.codingDetails || {};
+                                            const allowedLangs =
+                                                Array.isArray(cd.allowedLanguages) && cd.allowedLanguages.filter((l) => ['python', 'javascript'].includes(l)).length > 0
+                                                    ? cd.allowedLanguages.filter((l) => ['python', 'javascript'].includes(l))
+                                                    : ['python', 'javascript'];
+                                            const defaultLang = allowedLangs.includes(cd.defaultLanguage)
+                                                ? cd.defaultLanguage
+                                                : allowedLangs[0];
+                                            const parsedAns =
+                                                curAns && typeof curAns === 'object'
+                                                    ? curAns
+                                                    : {
+                                                          language: defaultLang,
+                                                          code: cd.starterCodes?.[defaultLang] || ''
+                                                      };
+                                            const activeLang = allowedLangs.includes(parsedAns.language)
+                                                ? parsedAns.language
+                                                : defaultLang;
+                                            const activeCode =
+                                                parsedAns.code !== undefined
+                                                    ? parsedAns.code
+                                                    : cd.starterCodes?.[activeLang] || '';
+                                            const sampleCases = Array.isArray(cd.sampleTestCases) ? cd.sampleTestCases : [];
+                                            const runOut = codeTestResults[qId];
+
+                                            const updateCodeAns = (nextLang, nextCode) => {
+                                                setResponses((prev) => ({
+                                                    ...prev,
+                                                    [qId]: { language: nextLang, code: nextCode }
+                                                }));
+                                            };
+
+                                            const handleRunSampleTests = async () => {
+                                                if (!activeCode.trim()) return;
+                                                setRunningCodeTest(true);
+                                                try {
+                                                    const res = await axios.post(
+                                                        `${API_BASE}/exam/run-code`,
+                                                        {
+                                                            language: activeLang,
+                                                            code: activeCode,
+                                                            testCases: sampleCases
+                                                        },
+                                                        { headers: authHeaders }
+                                                    );
+                                                    setCodeTestResults((prev) => ({
+                                                        ...prev,
+                                                        [qId]: res.data?.data || { status: 'Completed', results: [] }
+                                                    }));
+                                                } catch (err) {
+                                                    setCodeTestResults((prev) => ({
+                                                        ...prev,
+                                                        [qId]: {
+                                                            status: 'Error',
+                                                            compileError: err?.response?.data?.error || 'Could not execute code.'
+                                                        }
+                                                    }));
+                                                } finally {
+                                                    setRunningCodeTest(false);
+                                                }
+                                            };
+
+                                            return (
+                                                <div className="space-y-4 pt-2">
+                                                    {cd.title && (
+                                                        <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                                                            <Code2 size={16} className="text-[#3D7690]" />
+                                                            <span>{cd.title}</span>
+                                                        </div>
+                                                    )}
+
+                                                    {(cd.inputFormat || cd.outputFormat || cd.constraints || cd.example) && (
+                                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                                            {cd.inputFormat && (
+                                                                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                                                    <span className="block text-[10px] font-bold uppercase text-slate-400">Input Format</span>
+                                                                    <p className="text-slate-700 mt-1 whitespace-pre-wrap">{cd.inputFormat}</p>
+                                                                </div>
+                                                            )}
+                                                            {cd.outputFormat && (
+                                                                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                                                    <span className="block text-[10px] font-bold uppercase text-slate-400">Output Format</span>
+                                                                    <p className="text-slate-700 mt-1 whitespace-pre-wrap">{cd.outputFormat}</p>
+                                                                </div>
+                                                            )}
+                                                            {cd.constraints && (
+                                                                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                                                    <span className="block text-[10px] font-bold uppercase text-slate-400">Constraints</span>
+                                                                    <p className="text-slate-800 font-mono mt-1 whitespace-pre-wrap">{cd.constraints}</p>
+                                                                </div>
+                                                            )}
+                                                            {cd.example && (
+                                                                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                                                                    <span className="block text-[10px] font-bold uppercase text-slate-400">Example</span>
+                                                                    <p className="text-slate-800 font-mono mt-1 whitespace-pre-wrap">{cd.example}</p>
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                    <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                                                        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="text-xs font-semibold text-slate-600">Language:</span>
+                                                                <select
+                                                                    value={activeLang}
+                                                                    onChange={(e) => {
+                                                                        const nextL = e.target.value;
+                                                                        updateCodeAns(
+                                                                            nextL,
+                                                                            cd.starterCodes?.[nextL] || ''
+                                                                        );
+                                                                    }}
+                                                                    className="h-8 px-3 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-800"
+                                                                >
+                                                                    {allowedLangs.map((lang) => (
+                                                                        <option key={lang} value={lang}>
+                                                                            {lang.toUpperCase()}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div className="flex items-center gap-2 text-xs">
+                                                                {cd.hiddenTestCaseCount > 0 && (
+                                                                    <span className="text-[11px] text-slate-500">
+                                                                        + {cd.hiddenTestCaseCount} hidden test(s) on submit
+                                                                    </span>
+                                                                )}
+                                                                {sampleCases.length > 0 && (
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={runningCodeTest}
+                                                                        onClick={handleRunSampleTests}
+                                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                                                                    >
+                                                                        {runningCodeTest ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+                                                                        Run Sample Tests ({sampleCases.length})
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <textarea
+                                                            rows={11}
+                                                            value={activeCode}
+                                                            onPaste={(e) => {
+                                                                if (!activeExam.settings?.allowCopyPaste) {
+                                                                    e.preventDefault();
+                                                                    recordSecurityViolation('copyPasteAttempts');
+                                                                }
+                                                            }}
+                                                            onChange={(e) => updateCodeAns(activeLang, e.target.value)}
+                                                            placeholder={`Write your ${activeLang} solution here...`}
+                                                            className="w-full p-4 bg-slate-50/40 text-slate-900 font-mono text-xs leading-6 outline-none resize-y select-text focus:bg-white"
+                                                        />
+                                                    </div>
+
+                                                    {runOut && (
+                                                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2">
+                                                            <div className="font-semibold text-slate-800">
+                                                                Run Result: {runOut.status}
+                                                                {runOut.totalCount > 0 && ` (${runOut.passedCount}/${runOut.totalCount} sample tests passed)`}
+                                                            </div>
+                                                            {runOut.compileError && (
+                                                                <pre className="p-2.5 rounded-lg bg-rose-50 text-rose-700 font-mono text-[11px] overflow-x-auto">
+                                                                    {runOut.compileError}
+                                                                </pre>
+                                                            )}
+                                                            {Array.isArray(runOut.results) && runOut.results.length > 0 && (
+                                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                                    {runOut.results.map((r, i) => (
+                                                                        <div
+                                                                            key={i}
+                                                                            className={`p-2.5 rounded-lg border text-[11px] font-mono ${
+                                                                                r.passed
+                                                                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                                                    : 'bg-rose-50 border-rose-200 text-rose-800'
+                                                                            }`}
+                                                                        >
+                                                                            <div>Case #{i + 1}: {r.passed ? 'PASSED' : 'FAILED'}</div>
+                                                                            {!r.passed && (
+                                                                                <div className="mt-1 text-[10px]">
+                                                                                    Expected: {r.expectedOutput} | Got: {r.actualOutput || r.error || '(empty)'}
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    ))}
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            );
+                                        })()
+                                    ) : q.type === 'numeric' || q.type === 'fill_blank' ? (
                                         <div className="space-y-1.5 pt-2">
                                             <label className="text-xs font-medium text-slate-500">
                                                 {q.type === 'numeric'
@@ -1318,8 +1714,10 @@ const StudentPracticeExamsTab = () => {
                                                 step="any"
                                                 value={curAns || ''}
                                                 onPaste={(e) => {
-                                                    e.preventDefault();
-                                                    recordSecurityViolation('copyPasteAttempts');
+                                                    if (!activeExam.settings?.allowCopyPaste) {
+                                                        e.preventDefault();
+                                                        recordSecurityViolation('copyPasteAttempts');
+                                                    }
                                                 }}
                                                 onChange={(e) =>
                                                     setResponses((prev) => ({
@@ -1521,23 +1919,29 @@ const StudentPracticeExamsTab = () => {
                                     </div>
                                     <div className="grid grid-cols-2 gap-1.5 text-[10.5px]">
                                         <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-100">
-                                            Tab Switch: {violations.tabSwitches}
+                                            Tab Switch: {activeExam.settings?.blockTabSwitch === false ? 'Off' : violations.tabSwitches}
                                         </span>
                                         <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-100">
-                                            Copy/Paste: {violations.copyPasteAttempts}
+                                            Copy/Paste: {activeExam.settings?.allowCopyPaste ? 'Allowed' : violations.copyPasteAttempts}
                                         </span>
                                         <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-100">
-                                            Screenshots: {violations.screenshotAttempts}
+                                            Screenshots: {activeExam.settings?.blockScreenshots === false ? 'Off' : violations.screenshotAttempts}
                                         </span>
                                         <span className="px-2 py-1 rounded-lg bg-slate-50 border border-slate-100">
                                             DevTools/Ext:{' '}
-                                            {violations.devToolsAttempts +
-                                                violations.extensionOverlays}
+                                            {activeExam.settings?.blockDevTools === false &&
+                                            activeExam.settings?.blockExtensions === false
+                                                ? 'Off'
+                                                : violations.devToolsAttempts +
+                                                  violations.extensionOverlays}
                                         </span>
                                     </div>
                                 </div>
                             </div>
                         </div>
+                                </div>
+                            );
+                        })()
                     )}
                 </div>
             </motion.div>

@@ -433,7 +433,7 @@ const StudentBannerSvg = ({ activeTab, profileSubTab, compact = false }) => {
                         2-FINGER TYPING?
                     </text>
                     <text x="174" y="39" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#92400E" letterSpacing="0.5">
-                        SLOW HANDS BRO 🐌
+                        SLOW HANDS BRO
                     </text>
                     <line x1="18" y1="114" x2="244" y2="114" stroke="#1E293B" strokeWidth="2.5" strokeLinecap="round" />
                 </svg>
@@ -457,7 +457,7 @@ const StudentBannerSvg = ({ activeTab, profileSubTab, compact = false }) => {
                         TCS • ACCENTURE • INFOSYS • WIPRO
                     </text>
                     <text x="113" y="37" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#92400E" letterSpacing="0.4">
-                        CAMPUS CODING ROUND: NO CHATGPT 💀🔥
+                        CAMPUS CODING ROUND: NO CHATGPT
                     </text>
                     {/* Golden Offer Letter Scroll on Left */}
                     <rect x="22" y="58" width="58" height="52" rx="6" fill="#FEF08A" stroke="#1E293B" strokeWidth="2.2" />
@@ -501,7 +501,7 @@ const StudentBannerSvg = ({ activeTab, profileSubTab, compact = false }) => {
                         47 UNOPENED PDFs
                     </text>
                     <text x="112" y="38" textAnchor="middle" fontSize="9.2" fontWeight="900" fill="#92400E">
-                        I&apos;LL READ IT TOMORROW 📚
+                        I&apos;LL READ IT TOMORROW
                     </text>
                     {/* Tall Stack of Textbooks */}
                     <rect x="28" y="96" width="84" height="18" rx="4" fill="#38BDF8" stroke="#1E293B" strokeWidth="2" />

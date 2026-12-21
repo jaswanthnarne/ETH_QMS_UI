@@ -10,6 +10,7 @@ import MainLayout from './layouts/MainLayout';
 // Public Pages
 import Login from './pages/Login';
 import StudentEntry from './pages/StudentEntry';
+import StudentLogin from './pages/StudentLogin';
 import StudentExam from './pages/StudentExam';
 import ResumeExam from './pages/student/ResumeExam';
 import FeaturesPage from './pages/public/FeaturesPage';
@@ -74,7 +75,7 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 
 const StudentProtectedRoute = ({ children }) => {
     const { isAuthenticated } = useStudentAuthStore();
-    if (!isAuthenticated) return <Navigate to="/portal" replace />;
+    if (!isAuthenticated) return <Navigate to="/login" replace />;
     return children;
 };
 
@@ -85,12 +86,13 @@ function App() {
         <Router>
             <SessionEnforcementGuard />
             <Routes>
-                {/* Root Route directs to Student Portal */}
+                {/* Root Route: Institutional Landing Page */}
                 <Route path="/" element={<StudentEntry />} />
 
-                {/* Student Entry Nodes */}
-                <Route path="/portal" element={<StudentEntry />} />
-                <Route path="/assessment" element={<StudentEntry />} />
+                {/* Dedicated Student Login & Backward-Compatible Portal Aliases */}
+                <Route path="/login" element={<StudentLogin />} />
+                <Route path="/portal" element={<StudentLogin />} />
+                <Route path="/assessment" element={<StudentLogin />} />
                 <Route path="/features" element={<FeaturesPage />} />
                 <Route path="/how-it-works" element={<HowItWorksPage />} />
                 <Route path="/campus-life" element={<CampusLifePage />} />

@@ -570,7 +570,7 @@ const Courses = () => {
             workbook.creator = 'Ethnotech Academy';
             workbook.created = new Date();
 
-            const sheet = workbook.addWorksheet('📚 All Courses');
+            const sheet = workbook.addWorksheet('All Courses');
 
             // Set column definitions
             sheet.columns = [

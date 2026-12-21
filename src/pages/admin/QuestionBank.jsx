@@ -1,45 +1,71 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useLocation } from 'react-router-dom';
-import { 
-    Plus, Search, Filter, Trash2, ChevronLeft, ChevronRight, Loader2, CheckCircle2, 
-    AlertCircle, BookOpen, Tag, BarChart3, Brain, Layers, X, Database
-} from 'lucide-react';
 import axios from 'axios';
+import {
+    Plus,
+    Search,
+    Trash2,
+    Pencil,
+    ChevronLeft,
+    ChevronRight,
+    Loader2,
+    BookOpen,
+    Layers,
+    Code2,
+    Building2,
+    Eye,
+    Lock,
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
+    Database
+} from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import useCollegeStore from '../../store/collegeStore';
 import { ConfirmModal, AlertModal } from '../../components/Modals';
+import QuestionBankFormModal from '../../components/admin/QuestionBankFormModal';
+import AllModulesBankModal from '../../components/admin/AllModulesBankModal';
+import { CrossCollegeImportModal } from '../../components/admin/QuestionBankImportModals';
+import { getLanguageLabel } from '../../utils/codingLanguages';
 
-const QUESTION_TYPES = [
-    { id: 'single_correct', label: 'Single Correct' },
-    { id: 'multiple_correct', label: 'Multiple Correct' },
-    { id: 'true_false', label: 'True / False' },
-    { id: 'fill_blank', label: 'Fill in the Blank' },
+const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+
+const CATEGORY_TABS = [
+    { id: 'all', label: 'All' },
+    { id: 'sca', label: 'SCA / MCQ' },
+    { id: 'mca', label: 'MCA' },
+    { id: 'fib', label: 'FIB' },
     { id: 'numeric', label: 'Numeric' },
+    { id: 'true_false', label: 'True / False' },
+    { id: 'coding', label: 'Programming' }
 ];
 
-const DIFFICULTY_LEVELS = [
-    { id: 'easy', label: 'Easy', color: 'bg-emerald-100 text-emerald-700' },
-    { id: 'medium', label: 'Medium', color: 'bg-amber-100 text-amber-700' },
-    { id: 'hard', label: 'Hard', color: 'bg-rose-100 text-rose-700' },
-];
-
-const BLOOMS_LEVELS = [
-    { id: 'remember', label: 'Remember', color: 'bg-sky-100 text-sky-700' },
-    { id: 'understand', label: 'Understand', color: 'bg-blue-100 text-blue-700' },
-    { id: 'apply', label: 'Apply', color: 'bg-indigo-100 text-indigo-700' },
-    { id: 'analyze', label: 'Analyze', color: 'bg-violet-100 text-violet-700' },
-    { id: 'evaluate', label: 'Evaluate', color: 'bg-purple-100 text-purple-700' },
-    { id: 'create', label: 'Create', color: 'bg-fuchsia-100 text-fuchsia-700' },
-];
-
-const DifficultyBadge = ({ level }) => {
-    const d = DIFFICULTY_LEVELS.find(d => d.id === level) || DIFFICULTY_LEVELS[1];
-    return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${d.color}`}>{d.label}</span>;
+const DIFFICULTY_STYLES = {
+    easy: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    medium: 'bg-amber-50 text-amber-700 border-amber-200',
+    hard: 'bg-rose-50 text-rose-700 border-rose-200'
 };
 
-const BloomsBadge = ({ level }) => {
-    const b = BLOOMS_LEVELS.find(b => b.id === level) || BLOOMS_LEVELS[0];
-    return <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${b.color}`}>{b.label}</span>;
+const formatTypeBadge = (type) => {
+    switch (type) {
+        case 'single_correct':
+        case 'mcq':
+            return { label: 'SCA / MCQ', cls: 'bg-sky-50 text-[#3D7690] border-sky-200' };
+        case 'multiple_correct':
+        case 'multiple':
+            return { label: 'MCA', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+        case 'fill_blank':
+        case 'fill_blanks':
+            return { label: 'FIB', cls: 'bg-cyan-50 text-cyan-800 border-cyan-200' };
+        case 'numeric':
+            return { label: 'Numeric', cls: 'bg-teal-50 text-teal-800 border-teal-200' };
+        case 'true_false':
+            return { label: 'True / False', cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+        case 'coding':
+            return { label: 'Programming', cls: 'bg-sky-50 text-[#3D7690] border-sky-200' };
+        default:
+            return { label: String(type || 'MCQ').toUpperCase(), cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+    }
 };
 
 const QuestionBank = () => {
@@ -47,547 +73,714 @@ const QuestionBank = () => {
     const { selectedCollegeId: storeCollegeId } = useCollegeStore();
     const { collegeId: paramCollegeId } = useParams();
     const location = useLocation();
-    const urlCollegeMatch = location.pathname.match(/\/college\/([a-f0-9]+)/);
-    const selectedCollegeId = paramCollegeId || (urlCollegeMatch ? urlCollegeMatch[1] : null) || storeCollegeId;
-    const isReadOnly = ['regional_manager', 'asst_rm', 'placement'].includes(user?.role);
-    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
-    const headers = { Authorization: `Bearer ${token}` };
+    const urlCollegeMatch = location.pathname.match(/\/college\/([a-f0-9]+)/i);
+    const routeCollegeId = paramCollegeId || (urlCollegeMatch ? urlCollegeMatch[1] : null) || storeCollegeId || '';
 
-    const [questions, setQuestions] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [stats, setStats] = useState(null);
+    const isCollegeAdmin = user?.role === 'college_admin';
+    const isReadOnly = ['regional_manager', 'asst_rm', 'placement'].includes(user?.role);
+    const canCrossCollegeImport = ['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin'].includes(user?.role);
+
+    const effectiveCollegeId = isCollegeAdmin ? (user?.collegeId || '') : routeCollegeId;
+
+    const [colleges, setColleges] = useState([]);
+    const [courses, setCourses] = useState([]);
+    const [activeCollegeFilter, setActiveCollegeFilter] = useState(effectiveCollegeId);
+
+    // Course -> Auto-fetched Modules
+    const [filterCourse, setFilterCourse] = useState('');
+    const [courseModules, setCourseModules] = useState([]);
+    const [modulesLoading, setModulesLoading] = useState(false);
+    const [filterModule, setFilterModule] = useState('all');
+
+    // Category, difficulty, search, pagination
+    const [activeCategory, setActiveCategory] = useState('all');
+    const [filterDifficulty, setFilterDifficulty] = useState('');
+    const [search, setSearch] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
     const [page, setPage] = useState(1);
     const [totalPages, setTotalPages] = useState(1);
     const [totalCount, setTotalCount] = useState(0);
-    const [search, setSearch] = useState('');
-    const [filterSubject, setFilterSubject] = useState('');
-    const [filterDifficulty, setFilterDifficulty] = useState('');
-    const [filterBlooms, setFilterBlooms] = useState('');
-    const [availableSubjects, setAvailableSubjects] = useState([]);
-    const [addOpen, setAddOpen] = useState(false);
-    const [addLoading, setAddLoading] = useState(false);
+    const [categoryCounts, setCategoryCounts] = useState({
+        all: 0,
+        sca: 0,
+        mca: 0,
+        fib: 0,
+        numeric: 0,
+        true_false: 0,
+        coding: 0
+    });
+    const [questions, setQuestions] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [expandedCodingIds, setExpandedCodingIds] = useState({});
+
+    // Clean 2-modal setup (+ Edit modal)
+    const [createModalOpen, setCreateModalOpen] = useState(false);
+    const [editModalOpen, setEditModalOpen] = useState(false);
+    const [editingQuestion, setEditingQuestion] = useState(null);
+    const [crossImportOpen, setCrossImportOpen] = useState(false);
     const [confirmState, setConfirmState] = useState({ open: false });
     const [alertState, setAlertState] = useState({ open: false });
 
-    // Course state
-    const [courses, setCourses] = useState([]);
-    const [filterCourse, setFilterCourse] = useState('');
+    useEffect(() => {
+        setActiveCollegeFilter(effectiveCollegeId);
+    }, [effectiveCollegeId]);
 
-    // New question form
-    const [newQ, setNewQ] = useState({
-        courseId: '', subject: '', topic: '', difficulty: 'medium', bloomsLevel: 'remember',
-        type: 'single_correct', text: '', points: 1,
-        options: ['', '', '', ''], correctAnswer: '', correctAnswers: [], tags: ''
-    });
+    useEffect(() => {
+        const t = setTimeout(() => {
+            setDebouncedSearch(search);
+            setPage(1);
+        }, 250);
+        return () => clearTimeout(t);
+    }, [search]);
 
+    // Fetch Colleges & Courses
+    useEffect(() => {
+        if (!token) return;
+        const headers = { Authorization: `Bearer ${token}` };
+
+        if (!isCollegeAdmin) {
+            axios
+                .get(`${API}/admin/colleges`, { headers })
+                .then((res) => setColleges(res.data?.data || []))
+                .catch(() => {});
+        }
+
+        const coursesUrl = activeCollegeFilter
+            ? `${API}/admin/colleges/${activeCollegeFilter}/courses`
+            : `${API}/admin/courses`;
+        axios
+            .get(coursesUrl, { headers })
+            .then((res) => {
+                const list = res.data?.data || [];
+                setCourses(list);
+                if (filterCourse && !list.some((c) => c._id === filterCourse)) {
+                    setFilterCourse('');
+                    setCourseModules([]);
+                    setFilterModule('all');
+                }
+            })
+            .catch(() => setCourses([]));
+    }, [token, activeCollegeFilter, isCollegeAdmin]);
+
+    // Auto-fetch Course Modules
+    const fetchCourseModules = useCallback(async () => {
+        if (!filterCourse || !token) {
+            setCourseModules([]);
+            setFilterModule('all');
+            return;
+        }
+        setModulesLoading(true);
+        try {
+            const params = activeCollegeFilter ? `?collegeId=${activeCollegeFilter}` : '';
+            const res = await axios.get(`${API}/question-bank/course-modules/${filterCourse}${params}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            });
+            if (res.data?.success) {
+                setCourseModules(res.data.data?.modules || []);
+            }
+        } catch {
+            setCourseModules([]);
+        } finally {
+            setModulesLoading(false);
+        }
+    }, [filterCourse, activeCollegeFilter, token]);
+
+    useEffect(() => {
+        fetchCourseModules();
+    }, [fetchCourseModules]);
+
+    // Fetch Questions
     const fetchQuestions = useCallback(async () => {
+        if (!token) return;
         setLoading(true);
         try {
-            const params = new URLSearchParams({ page, limit: 15 });
-            if (selectedCollegeId) params.append('collegeId', selectedCollegeId);
-            if (search) params.append('search', search);
-            if (filterSubject) params.append('subject', filterSubject);
-            if (filterDifficulty) params.append('difficulty', filterDifficulty);
-            if (filterBlooms) params.append('bloomsLevel', filterBlooms);
-            if (filterCourse) params.append('courseId', filterCourse);
-            
-            const res = await axios.get(`${apiBase}/question-bank?${params}`, { headers });
-            setQuestions(res.data.data);
-            setTotalPages(res.data.totalPages);
-            setTotalCount(res.data.totalCount);
-            setAvailableSubjects(res.data.filters?.subjects || []);
-        } catch (e) { console.error('Fetch question bank error:', e); }
-        finally { setLoading(false); }
-    }, [page, search, filterSubject, filterDifficulty, filterBlooms, filterCourse, selectedCollegeId]);
+            const params = new URLSearchParams({ page: String(page), limit: '15' });
+            if (activeCollegeFilter) params.set('collegeId', activeCollegeFilter);
+            if (filterCourse) params.set('courseId', filterCourse);
+            if (filterModule !== 'all') params.set('moduleNumber', String(filterModule));
+            if (activeCategory !== 'all') params.set('category', activeCategory);
+            if (filterDifficulty) params.set('difficulty', filterDifficulty);
+            if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
 
-    const fetchStats = useCallback(async () => {
-        try {
-            const params = selectedCollegeId ? `?collegeId=${selectedCollegeId}` : '';
-            const res = await axios.get(`${apiBase}/question-bank/stats${params}`, { headers });
-            setStats(res.data.data);
-        } catch (e) { console.error('Stats error:', e); }
-    }, [selectedCollegeId]);
-
-    useEffect(() => { fetchQuestions(); }, [fetchQuestions]);
-    useEffect(() => { fetchStats(); }, [fetchStats]);
-
-    // Fetch courses
-    useEffect(() => {
-        const fetchCourses = async () => {
-            try {
-                const url = selectedCollegeId 
-                    ? `${apiBase}/admin/colleges/${selectedCollegeId}/courses`
-                    : `${apiBase}/admin/courses`;
-                const res = await axios.get(url, { headers });
-                setCourses(res.data.data || []);
-            } catch (e) { console.error('Fetch courses error:', e); }
-        };
-        fetchCourses();
-    }, [selectedCollegeId]);
-
-    const handleAddQuestion = async () => {
-        if (!newQ.text.trim() || !newQ.subject.trim()) {
-            setAlertState({ open: true, title: 'Validation', message: 'Question text and subject are required.', type: 'error' });
-            return;
-        }
-        if (!newQ.courseId) {
-            setAlertState({ open: true, title: 'Validation', message: 'Please select a course.', type: 'error' });
-            return;
-        }
-        setAddLoading(true);
-        try {
-            const payload = {
-                collegeId: selectedCollegeId || user?.collegeId,
-                courseId: newQ.courseId,
-                subject: newQ.subject,
-                topic: newQ.topic,
-                difficulty: newQ.difficulty,
-                bloomsLevel: newQ.bloomsLevel,
-                type: newQ.type,
-                text: newQ.text,
-                points: newQ.points,
-                options: newQ.options.filter(Boolean),
-                correctAnswer: newQ.correctAnswer,
-                correctAnswers: newQ.correctAnswers,
-                tags: newQ.tags ? newQ.tags.split(',').map(t => t.trim()).filter(Boolean) : []
-            };
-
-            await axios.post(`${apiBase}/question-bank`, payload, { headers });
-            setAlertState({ open: true, title: 'Success', message: 'Question added to the bank!', type: 'success' });
-            setAddOpen(false);
-            setNewQ({
-                courseId: newQ.courseId, subject: newQ.subject, topic: newQ.topic, difficulty: 'medium', bloomsLevel: 'remember',
-                type: 'single_correct', text: '', points: 1,
-                options: ['', '', '', ''], correctAnswer: '', correctAnswers: [], tags: ''
+            const res = await axios.get(`${API}/question-bank?${params.toString()}`, {
+                headers: { Authorization: `Bearer ${token}` }
             });
-            fetchQuestions();
-            fetchStats();
-        } catch (error) {
-            setAlertState({ open: true, title: 'Error', message: error.response?.data?.error || 'Failed to add question', type: 'error' });
-        } finally { setAddLoading(false); }
+            if (res.data?.success) {
+                setQuestions(res.data.data || []);
+                setTotalPages(res.data.totalPages || 1);
+                setTotalCount(res.data.totalCount || 0);
+                setCategoryCounts(
+                    res.data.categoryCounts || {
+                        all: 0,
+                        sca: 0,
+                        mca: 0,
+                        fib: 0,
+                        numeric: 0,
+                        true_false: 0,
+                        coding: 0
+                    }
+                );
+            }
+        } catch (err) {
+            console.error('Fetch question bank error:', err);
+        } finally {
+            setLoading(false);
+        }
+    }, [token, page, activeCollegeFilter, filterCourse, filterModule, activeCategory, filterDifficulty, debouncedSearch]);
+
+    useEffect(() => {
+        fetchQuestions();
+    }, [fetchQuestions]);
+
+    const handleRefreshAll = () => {
+        fetchQuestions();
+        fetchCourseModules();
     };
 
     const handleDelete = (id) => {
         setConfirmState({
             open: true,
             title: 'Delete Question',
-            message: 'Are you sure you want to remove this question from the bank?',
+            message: 'Are you sure you want to permanently remove this question from the Question Bank?',
             type: 'danger',
             confirmText: 'Delete',
             onConfirm: async () => {
                 try {
-                    await axios.delete(`${apiBase}/question-bank/${id}`, { headers });
-                    setAlertState({ open: true, title: 'Deleted', message: 'Question removed from bank.', type: 'success' });
-                    fetchQuestions();
-                    fetchStats();
-                } catch (error) {
-                    setAlertState({ open: true, title: 'Error', message: 'Failed to delete question', type: 'error' });
+                    await axios.delete(`${API}/question-bank/${id}`, {
+                        headers: { Authorization: `Bearer ${token}` }
+                    });
+                    setAlertState({
+                        open: true,
+                        title: 'Deleted',
+                        message: 'Question removed from Question Bank.',
+                        type: 'success'
+                    });
+                    handleRefreshAll();
+                } catch (err) {
+                    setAlertState({
+                        open: true,
+                        title: 'Delete Failed',
+                        message: err.response?.data?.error || 'Could not delete question.',
+                        type: 'error'
+                    });
                 }
             }
         });
     };
 
-    const toggleMultipleCorrect = (opt) => {
-        const current = newQ.correctAnswers || [];
-        const next = current.includes(opt) ? current.filter(a => a !== opt) : [...current, opt];
-        setNewQ({ ...newQ, correctAnswers: next });
-    };
+    const selectedCourseObj = courses.find((c) => c._id === filterCourse);
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="px-1 sm:px-2 py-1 space-y-6 pb-10">
+            {/* Clean Light Header with Only 2 Clear Actions */}
+            <div className="bg-white border border-slate-200 rounded-xl p-6 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
                 <div>
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#3D7690] uppercase tracking-wide mb-1">
+                        <Database size={12} />
+                        Course &amp; Module Repository
+                    </div>
                     <h1 className="text-2xl font-bold text-slate-900">Question Bank</h1>
-                    <p className="text-sm text-slate-500 mt-1">Course-based question repository categorized by Subject, Difficulty & Bloom's Taxonomy</p>
+                    <p className="text-sm text-slate-500 mt-0.5">
+                        Manage SCA / MCQ, MCA, FIB, Numeric, and Programming questions organized by Course and Module.
+                    </p>
                 </div>
+
                 {!isReadOnly && (
-                    <button onClick={() => setAddOpen(true)} className="flex items-center gap-2 px-4 py-2.5 bg-[#5899B5] text-white text-sm font-semibold rounded-lg hover:bg-[#3D7690] transition-colors shadow-sm">
-                        <Plus size={16} /> Add Question
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        {canCrossCollegeImport && (
+                            <button
+                                type="button"
+                                onClick={() => setCrossImportOpen(true)}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer"
+                            >
+                                <Building2 size={15} className="text-[#5899B5]" />
+                                Import from College
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setCreateModalOpen(true)}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold shadow-2xs transition cursor-pointer"
+                        >
+                            <Plus size={15} />
+                            Create Question Bank
+                        </button>
+                    </div>
                 )}
             </div>
 
-            {/* Stats Cards */}
-            {stats && (
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div className="bg-white rounded-xl border border-slate-200 p-4">
-                        <div className="w-9 h-9 rounded-lg bg-indigo-50 flex items-center justify-center mb-3">
-                            <Layers size={18} className="text-indigo-600" />
-                        </div>
-                        <p className="text-xs text-slate-500 font-medium">Total Questions</p>
-                        <p className="text-2xl font-bold text-slate-900">{stats.total}</p>
-                    </div>
-                    {stats.byDifficulty?.map(d => (
-                        <div key={d._id} className="bg-white rounded-xl border border-slate-200 p-4">
-                            <div className={`w-9 h-9 rounded-lg flex items-center justify-center mb-3 ${
-                                d._id === 'easy' ? 'bg-emerald-50' : d._id === 'medium' ? 'bg-amber-50' : 'bg-rose-50'
-                            }`}>
-                                <BarChart3 size={18} className={
-                                    d._id === 'easy' ? 'text-emerald-600' : d._id === 'medium' ? 'text-amber-600' : 'text-rose-600'
-                                } />
-                            </div>
-                            <p className="text-xs text-slate-500 font-medium capitalize">{d._id}</p>
-                            <p className="text-2xl font-bold text-slate-900">{d.count}</p>
-                        </div>
-                    ))}
-                </div>
-            )}
-
-            {/* Filters */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+            {/* Clean Filter Bar + Auto-Fetched Modules + Category Tabs */}
+            <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {!isCollegeAdmin && !routeCollegeId && (
+                        <div>
+                            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                                College
+                            </label>
+                            <select
+                                value={activeCollegeFilter}
+                                onChange={(e) => {
+                                    setActiveCollegeFilter(e.target.value);
+                                    setPage(1);
+                                }}
+                                className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5]"
+                            >
+                                <option value="">All Colleges</option>
+                                {colleges.map((c) => (
+                                    <option key={c._id} value={c._id}>
+                                        {c.name} ({c.code})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
                     <div>
-                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Course</label>
-                        <select value={filterCourse} onChange={(e) => { setFilterCourse(e.target.value); setPage(1); }}
-                            className="w-full h-10 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:border-[#5899B5] outline-none cursor-pointer">
-                            <option value="">All Courses ({courses.length})</option>
-                            {courses.map(c => <option key={c._id} value={c._id}>{c.name} ({c.code})</option>)}
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                            Course
+                        </label>
+                        <select
+                            value={filterCourse}
+                            onChange={(e) => {
+                                setFilterCourse(e.target.value);
+                                setFilterModule('all');
+                                setPage(1);
+                            }}
+                            className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5]"
+                        >
+                            <option value="">All Courses</option>
+                            {courses.map((c) => (
+                                <option key={c._id} value={c._id}>
+                                    {c.name} ({c.code}) — {c.modulesCount || 5} Modules
+                                </option>
+                            ))}
                         </select>
                     </div>
+
                     <div>
-                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Subject</label>
-                        <select value={filterSubject} onChange={(e) => { setFilterSubject(e.target.value); setPage(1); }}
-                            className="w-full h-10 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:border-[#5899B5] outline-none cursor-pointer">
-                            <option value="">All Subjects</option>
-                            {availableSubjects.map(s => <option key={s} value={s}>{s}</option>)}
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                            Difficulty
+                        </label>
+                        <select
+                            value={filterDifficulty}
+                            onChange={(e) => {
+                                setFilterDifficulty(e.target.value);
+                                setPage(1);
+                            }}
+                            className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5]"
+                        >
+                            <option value="">All Difficulties</option>
+                            <option value="easy">Easy</option>
+                            <option value="medium">Medium</option>
+                            <option value="hard">Hard</option>
                         </select>
                     </div>
+
                     <div>
-                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Difficulty</label>
-                        <select value={filterDifficulty} onChange={(e) => { setFilterDifficulty(e.target.value); setPage(1); }}
-                            className="w-full h-10 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:border-[#5899B5] outline-none cursor-pointer">
-                            <option value="">All Difficulty Levels</option>
-                            {DIFFICULTY_LEVELS.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
-                        </select>
-                    </div>
-                    <div>
-                        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Bloom&apos;s Taxonomy</label>
-                        <select value={filterBlooms} onChange={(e) => { setFilterBlooms(e.target.value); setPage(1); }}
-                            className="w-full h-10 px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:border-[#5899B5] outline-none cursor-pointer">
-                            <option value="">All Bloom&apos;s Levels</option>
-                            {BLOOMS_LEVELS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
-                        </select>
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                            Search
+                        </label>
+                        <div className="relative">
+                            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                                type="text"
+                                value={search}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Search question text or title..."
+                                className="w-full h-11 pl-10 pr-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:bg-white focus:border-[#5899B5]"
+                            />
+                        </div>
                     </div>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-                    <div className="relative flex-1 max-w-md">
-                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                        <input
-                            type="text"
-                            value={search}
-                            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                            className="w-full h-10 pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5] outline-none"
-                            placeholder="Search questions by text, topic, or tag..."
-                        />
-                    </div>
-                    {(filterSubject || filterDifficulty || filterBlooms || filterCourse || search) && (
-                        <button onClick={() => { setSearch(''); setFilterSubject(''); setFilterDifficulty(''); setFilterBlooms(''); setFilterCourse(''); setPage(1); }}
-                            className="h-9 px-3.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer">
-                            Reset Filters
+                {/* Auto-Fetched Course Modules Strip */}
+                {filterCourse && (
+                    <div className="pt-3.5 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-600 inline-flex items-center gap-1.5 mr-1">
+                            <Layers size={13} className="text-[#5899B5]" />
+                            {selectedCourseObj?.name}: {modulesLoading ? 'Loading...' : `${courseModules.length} Modules`}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setFilterModule('all');
+                                setPage(1);
+                            }}
+                            className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                                filterModule === 'all'
+                                    ? 'bg-[#5899B5] text-white border-[#5899B5]'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                            }`}
+                        >
+                            All Modules
                         </button>
-                    )}
+                        {courseModules.map((m) => {
+                            const active = Number(filterModule) === m.moduleNumber;
+                            return (
+                                <button
+                                    key={m.moduleNumber}
+                                    type="button"
+                                    onClick={() => {
+                                        setFilterModule(m.moduleNumber);
+                                        setPage(1);
+                                    }}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                                        active
+                                            ? 'bg-[#5899B5] text-white border-[#5899B5]'
+                                            : 'bg-white text-slate-700 border-slate-200 hover:border-[#5899B5]'
+                                    }`}
+                                >
+                                    <span>{m.label}</span>
+                                    <span
+                                        className={`px-1.5 rounded text-[10px] font-mono ${
+                                            active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                                        }`}
+                                    >
+                                        {m.questionCount}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
+
+                {/* Separated Category Tabs */}
+                <div className="pt-3.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                    {CATEGORY_TABS.map((tab) => {
+                        const active = activeCategory === tab.id;
+                        const count = categoryCounts[tab.id] || 0;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => {
+                                    setActiveCategory(tab.id);
+                                    setPage(1);
+                                }}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+                                    active
+                                        ? 'bg-sky-50 text-[#3D7690] border-[#5899B5]'
+                                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                }`}
+                            >
+                                {tab.id === 'coding' && <Code2 size={13} />}
+                                <span>{tab.label}</span>
+                                <span
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                                        active ? 'bg-[#5899B5] text-white' : 'bg-slate-100 text-slate-500'
+                                    }`}
+                                >
+                                    {count}
+                                </span>
+                            </button>
+                        );
+                    })}
                 </div>
             </div>
 
-            {/* Questions Table */}
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-white">
-                    <h3 className="text-sm font-semibold text-slate-700">{totalCount} question{totalCount !== 1 ? 's' : ''}</h3>
-                    <span className="text-xs font-semibold text-slate-400">Page {page} of {totalPages}</span>
+            {/* Question List */}
+            {loading ? (
+                <div className="py-16 flex flex-col items-center justify-center gap-2 bg-white border border-slate-200 rounded-xl">
+                    <Loader2 size={24} className="animate-spin text-[#5899B5]" />
+                    <p className="text-xs text-slate-400">Loading questions...</p>
                 </div>
+            ) : questions.length === 0 ? (
+                <div className="py-14 px-6 text-center bg-white border border-slate-200 rounded-xl space-y-2.5">
+                    <div className="w-11 h-11 mx-auto rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                        <BookOpen size={20} />
+                    </div>
+                    <h3 className="text-sm font-bold text-slate-800">No questions found</h3>
+                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                        Click &ldquo;Create Question Bank&rdquo; to upload via Excel or add questions manually for single or multiple modules.
+                    </p>
+                </div>
+            ) : (
+                <div className="space-y-3">
+                    {questions.map((q) => {
+                        const badge = formatTypeBadge(q.type);
+                        const isCoding = q.type === 'coding';
+                        const cd = q.codingDetails || {};
+                        const publicTests = (cd.testCases || []).filter((tc) => !tc.isHidden).length;
+                        const privateTests = (cd.testCases || []).filter((tc) => tc.isHidden).length;
+                        const expanded = Boolean(expandedCodingIds[q._id]);
 
-                {loading ? (
-                    <div className="py-20 flex flex-col items-center justify-center gap-3">
-                        <Loader2 className="animate-spin text-[#5899B5]" size={28} />
-                        <p className="text-sm text-slate-400">Loading question bank...</p>
-                    </div>
-                ) : questions.length === 0 ? (
-                    <div className="py-20 flex flex-col items-center justify-center text-center">
-                        <Database size={40} className="text-slate-200 mb-4" />
-                        <h3 className="text-base font-semibold text-slate-700">No questions found</h3>
-                        <p className="text-sm text-slate-400 mt-1">Add questions to build your centralized repository.</p>
-                    </div>
-                ) : (
-                    <div className="divide-y divide-slate-100">
-                        {questions.map((q, idx) => (
-                            <div key={q._id} className="px-6 py-4 hover:bg-slate-50/50 group">
-                                <div className="flex items-start justify-between gap-4">
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 mb-2 flex-wrap">
-                                            <span className="w-6 h-6 bg-slate-100 rounded-md flex items-center justify-center text-xs font-bold text-slate-500">
-                                                {(page - 1) * 15 + idx + 1}
+                        return (
+                            <div
+                                key={q._id}
+                                className="bg-white border border-slate-200 rounded-xl p-5 hover:border-slate-300 transition space-y-3"
+                            >
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <span className={`px-2.5 py-0.5 rounded-md border text-[10.5px] font-bold uppercase ${badge.cls}`}>
+                                            {badge.label}
+                                        </span>
+                                        <span className="px-2.5 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 text-[10.5px] font-semibold inline-flex items-center gap-1">
+                                            <Layers size={11} className="text-[#5899B5]" /> {q.moduleName || `Module ${q.moduleNumber || 1}`}
+                                        </span>
+                                        {q.courseId?.name && (
+                                            <span className="px-2.5 py-0.5 rounded-md bg-slate-50 text-slate-600 text-[10.5px] font-medium inline-flex items-center gap-1">
+                                                <BookOpen size={11} /> {q.courseId.name}
                                             </span>
-                                            <span className="px-2 py-0.5 bg-slate-100 rounded text-[10px] font-bold text-slate-600 uppercase">
-                                                {QUESTION_TYPES.find(t => t.id === q.type)?.label || q.type}
+                                        )}
+                                        <span
+                                            className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${
+                                                DIFFICULTY_STYLES[q.difficulty] || DIFFICULTY_STYLES.medium
+                                            }`}
+                                        >
+                                            {q.difficulty || 'medium'}
+                                        </span>
+                                        <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-[10.5px] font-mono font-semibold text-slate-600">
+                                            {q.points} pts
+                                        </span>
+                                        {q.importedFromCollegeId?.name && (
+                                            <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold inline-flex items-center gap-1">
+                                                <Building2 size={10} /> From {q.importedFromCollegeId.name}
                                             </span>
-                                            <DifficultyBadge level={q.difficulty} />
-                                            <BloomsBadge level={q.bloomsLevel} />
-                                            {q.subject && (
-                                                <span className="px-2 py-0.5 bg-blue-50 rounded text-[10px] font-bold text-blue-600 flex items-center gap-1">
-                                                    <BookOpen size={10} /> {q.subject}
-                                                </span>
-                                            )}
-                                            {q.topic && (
-                                                <span className="px-2 py-0.5 bg-slate-50 rounded text-[10px] font-bold text-slate-500">
-                                                    {q.topic}
-                                                </span>
-                                            )}
-                                            {q.courseId && (
-                                                <span className="px-2 py-0.5 bg-violet-50 rounded text-[10px] font-bold text-violet-600 flex items-center gap-1">
-                                                    📘 {q.courseId.name || 'Course'}
-                                                </span>
-                                            )}
-                                        </div>
-                                        <p className="text-sm text-slate-800 font-medium leading-relaxed line-clamp-2">{q.text}</p>
-                                        {q.options?.choices?.length > 0 && (
-                                            <div className="flex flex-wrap gap-2 mt-2">
-                                                {q.options.choices.map((c, ci) => (
-                                                    <span key={ci} className={`text-xs px-2 py-1 rounded-lg border ${
-                                                        c.isCorrect ? 'bg-emerald-50 border-emerald-200 text-emerald-700 font-bold' : 'bg-slate-50 border-slate-100 text-slate-500'
-                                                    }`}>
-                                                        {String.fromCharCode(65 + ci)}. {c.text} {c.isCorrect && '✓'}
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        )}
-                                        {q.correctAnswerText && (
-                                            <p className="text-xs text-emerald-600 font-semibold mt-2">Answer: {q.correctAnswerText}</p>
-                                        )}
-                                        {q.tags?.length > 0 && (
-                                            <div className="flex gap-1 mt-2">
-                                                {q.tags.map((tag, ti) => (
-                                                    <span key={ti} className="text-[9px] px-1.5 py-0.5 bg-indigo-50 text-indigo-600 rounded font-bold">
-                                                        #{tag}
-                                                    </span>
-                                                ))}
-                                            </div>
                                         )}
                                     </div>
-                                    <div className="flex items-center gap-2 flex-shrink-0">
-                                        <span className="text-sm font-bold text-slate-600">{q.points} pts</span>
-                                        {!isReadOnly && (
-                                            <button onClick={() => handleDelete(q._id)} className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-all">
+
+                                    {!isReadOnly && (
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setEditingQuestion(q);
+                                                    setEditModalOpen(true);
+                                                }}
+                                                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-[#3D7690] hover:border-[#5899B5] transition cursor-pointer"
+                                                title="Edit question"
+                                            >
+                                                <Pencil size={14} />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDelete(q._id)}
+                                                className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 transition cursor-pointer"
+                                                title="Delete question"
+                                            >
                                                 <Trash2 size={14} />
                                             </button>
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-
-                {/* Pagination */}
-                {totalPages > 1 && (
-                    <div className="px-6 py-4 border-t border-slate-100 flex justify-between items-center">
-                        <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}
-                            className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 disabled:opacity-30 border border-slate-200 rounded-lg hover:bg-slate-50">
-                            <ChevronLeft size={14} /> Previous
-                        </button>
-                        <span className="text-xs text-slate-400">Page {page} of {totalPages}</span>
-                        <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}
-                            className="flex items-center gap-1 px-4 py-2 text-sm font-medium text-slate-500 hover:text-slate-700 disabled:opacity-30 border border-slate-200 rounded-lg hover:bg-slate-50">
-                            Next <ChevronRight size={14} />
-                        </button>
-                    </div>
-                )}
-            </div>
-
-            {/* ========== ADD QUESTION MODAL ========== */}
-            {addOpen && (
-                <div className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm flex items-center justify-center p-6 overflow-y-auto">
-                    <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full p-8 relative my-8 max-h-[90vh] overflow-y-auto border border-slate-200">
-                        <button onClick={() => setAddOpen(false)} className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-all">
-                            <X size={18} />
-                        </button>
-
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center">
-                                <Plus size={24} className="text-indigo-600" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-bold text-slate-900">Add to Question Bank</h3>
-                                <p className="text-sm text-slate-400">This question will be available for import into any exam</p>
-                            </div>
-                        </div>
-
-                        <div className="space-y-4">
-                            {/* Course Selector */}
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Course *</label>
-                                <select className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                    value={newQ.courseId} onChange={(e) => setNewQ({ ...newQ, courseId: e.target.value })}>
-                                    <option value="">Select a course...</option>
-                                    {courses.map(c => <option key={c._id} value={c._id}>{c.name} ({c.code})</option>)}
-                                </select>
-                            </div>
-
-                            {/* Subject & Topic */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Subject *</label>
-                                    <input className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                        placeholder="e.g. Python, Networking, DBMS"
-                                        value={newQ.subject} onChange={(e) => setNewQ({ ...newQ, subject: e.target.value })}
-                                        list="subjects-list"
-                                    />
-                                    <datalist id="subjects-list">
-                                        {availableSubjects.map(s => <option key={s} value={s} />)}
-                                    </datalist>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Topic</label>
-                                    <input className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                        placeholder="e.g. Loops, TCP/IP, Normalization"
-                                        value={newQ.topic} onChange={(e) => setNewQ({ ...newQ, topic: e.target.value })} />
-                                </div>
-                            </div>
-
-                            {/* Difficulty & Bloom's */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Difficulty</label>
-                                    <select className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                        value={newQ.difficulty} onChange={(e) => setNewQ({ ...newQ, difficulty: e.target.value })}>
-                                        {DIFFICULTY_LEVELS.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1 flex items-center gap-1"><Brain size={12} /> Bloom's Level</label>
-                                    <select className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                        value={newQ.bloomsLevel} onChange={(e) => setNewQ({ ...newQ, bloomsLevel: e.target.value })}>
-                                        {BLOOMS_LEVELS.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}
-                                    </select>
-                                </div>
-                            </div>
-
-                            {/* Type & Points */}
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Question Type</label>
-                                    <select className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                        value={newQ.type} onChange={(e) => {
-                                            const t = e.target.value;
-                                            setNewQ({ ...newQ, type: t, correctAnswer: '', correctAnswers: [],
-                                                options: (t === 'fill_blank' || t === 'numeric') ? [] : (t === 'true_false') ? ['True', 'False'] : ['', '', '', '']
-                                            });
-                                        }}>
-                                        {QUESTION_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Points</label>
-                                    <input type="number" min="1" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-center focus:bg-white focus:border-[#5899B5] outline-none"
-                                        value={newQ.points} onChange={(e) => setNewQ({ ...newQ, points: parseInt(e.target.value) || 1 })} />
-                                </div>
-                            </div>
-
-                            {/* Question Text */}
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Question Text *</label>
-                                <textarea className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none resize-none min-h-[80px]"
-                                    placeholder="Enter the question..." value={newQ.text} onChange={(e) => setNewQ({ ...newQ, text: e.target.value })} />
-                            </div>
-
-                            {/* Options for MCQ types */}
-                            {(newQ.type === 'single_correct' || newQ.type === 'multiple_correct') && (
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-slate-700">
-                                        {newQ.type === 'multiple_correct' ? 'Options (select all correct)' : 'Options (select correct answer)'}
-                                    </label>
-                                    {newQ.options.map((opt, i) => (
-                                        <div key={i} className={`flex items-center gap-3 p-3 rounded-lg border transition-colors ${
-                                            newQ.type === 'single_correct'
-                                                ? (newQ.correctAnswer === opt && opt !== '' ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-slate-200')
-                                                : (newQ.correctAnswers?.includes(opt) && opt !== '' ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-slate-200')
-                                        }`}>
-                                            {newQ.type === 'single_correct' ? (
-                                                <button type="button" onClick={() => opt.trim() && setNewQ({ ...newQ, correctAnswer: opt })}
-                                                    className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                                                        newQ.correctAnswer === opt && opt !== '' ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 hover:border-[#5899B5]'
-                                                    }`}>
-                                                    {newQ.correctAnswer === opt && opt !== '' && <CheckCircle2 size={12} />}
-                                                </button>
-                                            ) : (
-                                                <button type="button" onClick={() => opt.trim() && toggleMultipleCorrect(opt)}
-                                                    className={`w-5 h-5 rounded flex items-center justify-center flex-shrink-0 border-2 ${
-                                                        newQ.correctAnswers?.includes(opt) && opt !== '' ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 hover:border-[#5899B5]'
-                                                    }`}>
-                                                    {newQ.correctAnswers?.includes(opt) && opt !== '' && <CheckCircle2 size={12} />}
-                                                </button>
-                                            )}
-                                            <input className="flex-1 bg-transparent border-none text-sm outline-none" placeholder={`Option ${String.fromCharCode(65 + i)}`}
-                                                value={opt} onChange={(e) => {
-                                                    const opts = [...newQ.options];
-                                                    opts[i] = e.target.value;
-                                                    setNewQ({ ...newQ, options: opts });
-                                                }} />
                                         </div>
-                                    ))}
-                                    {newQ.options.length < 6 && (
-                                        <button onClick={() => setNewQ({ ...newQ, options: [...newQ.options, ''] })} className="text-xs text-[#5899B5] font-semibold hover:underline">+ Add Option</button>
                                     )}
                                 </div>
-                            )}
 
-                            {/* True/False */}
-                            {newQ.type === 'true_false' && (
-                                <div className="space-y-2">
-                                    <label className="text-sm font-medium text-slate-700">Select Correct Answer</label>
-                                    <div className="flex gap-3">
-                                        {['True', 'False'].map(val => (
-                                            <button key={val} type="button" onClick={() => setNewQ({ ...newQ, correctAnswer: val })}
-                                                className={`flex-1 py-3 rounded-lg border text-sm font-semibold transition-all ${
-                                                    newQ.correctAnswer === val ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-slate-200 text-slate-500'
-                                                }`}>{val}</button>
-                                        ))}
+                                {isCoding ? (
+                                    <div className="space-y-3">
+                                        <div>
+                                            <h3 className="text-sm font-bold text-slate-900">
+                                                {cd.title || 'Programming Question'}
+                                            </h3>
+                                            <p className="text-xs sm:text-sm text-slate-600 mt-1 whitespace-pre-wrap leading-relaxed">
+                                                {q.text}
+                                            </p>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">
+                                                <Eye size={12} /> {publicTests} Public
+                                            </span>
+                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-700 font-semibold">
+                                                <Lock size={12} /> {privateTests} Private
+                                            </span>
+                                            {(cd.allowedLanguages || []).map((langId) => (
+                                                <span
+                                                    key={langId}
+                                                    className="px-2 py-1 rounded-md bg-sky-50 text-[#3D7690] font-mono font-semibold"
+                                                >
+                                                    {getLanguageLabel(langId)}
+                                                </span>
+                                            ))}
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setExpandedCodingIds((prev) => ({
+                                                        ...prev,
+                                                        [q._id]: !prev[q._id]
+                                                    }))
+                                                }
+                                                className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[#3D7690] hover:underline cursor-pointer"
+                                            >
+                                                {expanded ? 'Hide Details' : 'View Details & Sample Code'}
+                                                {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                                            </button>
+                                        </div>
+
+                                        {expanded && (
+                                            <div className="pt-3 border-t border-slate-100 space-y-3 text-xs">
+                                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                    {cd.inputFormat && (
+                                                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                                                            <span className="block text-[10px] font-bold uppercase text-slate-400">Input Format</span>
+                                                            <p className="text-slate-700 mt-1 whitespace-pre-wrap">{cd.inputFormat}</p>
+                                                        </div>
+                                                    )}
+                                                    {cd.outputFormat && (
+                                                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                                                            <span className="block text-[10px] font-bold uppercase text-slate-400">Output Format</span>
+                                                            <p className="text-slate-700 mt-1 whitespace-pre-wrap">{cd.outputFormat}</p>
+                                                        </div>
+                                                    )}
+                                                    {cd.constraints && (
+                                                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                                                            <span className="block text-[10px] font-bold uppercase text-slate-400">Constraints</span>
+                                                            <p className="text-slate-800 font-mono mt-1 whitespace-pre-wrap">{cd.constraints}</p>
+                                                        </div>
+                                                    )}
+                                                    {cd.example && (
+                                                        <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+                                                            <span className="block text-[10px] font-bold uppercase text-slate-400">Example</span>
+                                                            <p className="text-slate-800 font-mono mt-1 whitespace-pre-wrap">{cd.example}</p>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                {cd.explanation && (
+                                                    <div className="p-3 rounded-lg bg-sky-50/60 border border-sky-200 text-slate-700">
+                                                        <b className="text-slate-900">Explanation:</b> {cd.explanation}
+                                                    </div>
+                                                )}
+                                                {cd.starterCodes?.[cd.defaultLanguage || 'python'] && (
+                                                    <div className="rounded-lg border border-slate-200 overflow-hidden bg-slate-50">
+                                                        <div className="px-3.5 py-2 bg-slate-100 border-b border-slate-200 text-[11px] font-mono font-semibold text-slate-700">
+                                                            Sample Code ({getLanguageLabel(cd.defaultLanguage || 'python')})
+                                                        </div>
+                                                        <pre className="p-3.5 text-xs font-mono text-slate-800 bg-white overflow-x-auto">
+                                                            {cd.starterCodes[cd.defaultLanguage || 'python']}
+                                                        </pre>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
-                                </div>
-                            )}
+                                ) : (
+                                    <div className="space-y-2.5">
+                                        <p className="text-sm font-medium text-slate-900 leading-relaxed whitespace-pre-wrap">
+                                            {q.text}
+                                        </p>
 
-                            {/* Fill in the Blank / Numeric */}
-                            {(newQ.type === 'fill_blank' || newQ.type === 'numeric') && (
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-700 mb-1">Correct Answer</label>
-                                    <input type={newQ.type === 'numeric' ? 'number' : 'text'}
-                                        className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                        placeholder={newQ.type === 'numeric' ? 'Enter the correct number...' : 'Type the exact correct answer...'}
-                                        value={newQ.correctAnswer} onChange={(e) => setNewQ({ ...newQ, correctAnswer: e.target.value })} />
-                                </div>
-                            )}
+                                        {q.options?.choices?.length > 0 && (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                                {q.options.choices.map((c, idx) => (
+                                                    <div
+                                                        key={c.id || idx}
+                                                        className={`px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${
+                                                            c.isCorrect
+                                                                ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
+                                                                : 'bg-slate-50 border-slate-200 text-slate-600'
+                                                        }`}
+                                                    >
+                                                        <span>
+                                                            <b className="mr-1.5">{String.fromCharCode(65 + idx)}.</b>
+                                                            {c.text}
+                                                        </span>
+                                                        {c.isCorrect && <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
 
-                            {/* Tags */}
-                            <div>
-                                <label className="block text-sm font-medium text-slate-700 mb-1 flex items-center gap-1"><Tag size={12} /> Tags (comma-separated)</label>
-                                <input className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                    placeholder="e.g. unit-1, important, semester-final"
-                                    value={newQ.tags} onChange={(e) => setNewQ({ ...newQ, tags: e.target.value })} />
+                                        {q.correctAnswerText && (
+                                            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+                                                <span>Answer:</span>
+                                                <code className="font-mono">{q.correctAnswerText}</code>
+                                            </div>
+                                        )}
+
+                                        {q.explanation && (
+                                            <p className="text-xs text-slate-500">
+                                                <b className="text-slate-700">Explanation:</b> {q.explanation}
+                                            </p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    })}
+
+                    {/* Pagination */}
+                    {totalPages > 1 && (
+                        <div className="flex items-center justify-between pt-2">
+                            <span className="text-xs text-slate-500">
+                                Page {page} of {totalPages} ({totalCount} questions)
+                            </span>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    disabled={page <= 1}
+                                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+                                >
+                                    <ChevronLeft size={14} /> Prev
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={page >= totalPages}
+                                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 disabled:opacity-40 cursor-pointer"
+                                >
+                                    Next <ChevronRight size={14} />
+                                </button>
                             </div>
                         </div>
-
-                        <div className="mt-6 flex justify-end gap-3">
-                            <button onClick={() => setAddOpen(false)} className="px-5 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700">Cancel</button>
-                            <button onClick={handleAddQuestion} disabled={addLoading}
-                                className="flex items-center gap-2 px-6 py-2.5 bg-[#5899B5] text-white text-sm font-bold rounded-xl hover:bg-[#3D7690] disabled:opacity-50 transition-all shadow-lg shadow-blue-200">
-                                {addLoading ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />}
-                                {addLoading ? 'Adding...' : 'Add to Bank'}
-                            </button>
-                        </div>
-                    </div>
+                    )}
                 </div>
             )}
+
+            {/* Unified Create Question Bank Modal (Single/Multiple Modules + Optional Programming + Excel/Manual) */}
+            <AllModulesBankModal
+                isOpen={createModalOpen}
+                onClose={() => setCreateModalOpen(false)}
+                onSaved={handleRefreshAll}
+                token={token}
+                colleges={colleges}
+                courses={courses}
+                defaultCollegeId={activeCollegeFilter || user?.collegeId || ''}
+                defaultCourseId={filterCourse}
+                isCollegeAdmin={isCollegeAdmin || Boolean(routeCollegeId)}
+            />
+
+            {/* Edit Existing Question Modal */}
+            <QuestionBankFormModal
+                isOpen={editModalOpen}
+                onClose={() => {
+                    setEditModalOpen(false);
+                    setEditingQuestion(null);
+                }}
+                onSaved={(msg) => {
+                    setAlertState({ open: true, title: 'Saved', message: msg, type: 'success' });
+                    handleRefreshAll();
+                }}
+                token={token}
+                colleges={colleges}
+                courses={courses}
+                defaultCollegeId={activeCollegeFilter || user?.collegeId || ''}
+                defaultCourseId={filterCourse}
+                defaultModuleNumber={filterModule !== 'all' ? Number(filterModule) : 1}
+                editingQuestion={editingQuestion}
+                isCollegeAdmin={isCollegeAdmin || Boolean(routeCollegeId)}
+            />
+
+            {/* Cross-College Question Bank Import Modal */}
+            <CrossCollegeImportModal
+                isOpen={crossImportOpen}
+                onClose={() => setCrossImportOpen(false)}
+                onImported={handleRefreshAll}
+                token={token}
+                colleges={colleges}
+                courses={courses}
+                defaultTargetCollegeId={activeCollegeFilter || user?.collegeId || ''}
+                isCollegeAdmin={isCollegeAdmin || Boolean(routeCollegeId)}
+            />
 
             <ConfirmModal
                 isOpen={confirmState.open}
                 onClose={() => setConfirmState({ ...confirmState, open: false })}
+                onConfirm={confirmState.onConfirm}
                 title={confirmState.title}
                 message={confirmState.message}
                 type={confirmState.type}
                 confirmText={confirmState.confirmText}
-                onConfirm={confirmState.onConfirm}
             />
+
             <AlertModal
                 isOpen={alertState.open}
                 onClose={() => setAlertState({ ...alertState, open: false })}

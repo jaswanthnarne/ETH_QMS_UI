@@ -19,6 +19,7 @@ import {
     Globe,
     SlidersHorizontal,
     BookOpen,
+    Database,
     X,
     AlertCircle,
     ArrowLeft
@@ -44,6 +45,7 @@ const CodingSectionStudio = ({
     onDuplicateCodingQuestion,
     onApplyPolicyToAll,
     onImportCodingQuestions,
+    onOpenQuestionBank,
     onBackToMcq,
     token
 }) => {
@@ -281,7 +283,7 @@ const CodingSectionStudio = ({
             className="space-y-5"
         >
             {/* Dedicated Coding Section Studio Header */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                 <div className="space-y-1">
                     <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#5899B5]/10 border border-[#5899B5]/25 text-[#3D7690] text-[11px] font-medium">
                         <Code2 size={13} /> Separate Coding Section Studio
@@ -298,14 +300,23 @@ const CodingSectionStudio = ({
                     <button
                         type="button"
                         onClick={onBackToMcq}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                        className="px-3.5 py-2.5 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer"
                     >
                         <ArrowLeft size={14} /> MCQ Section
                     </button>
+                    {onOpenQuestionBank && (
+                        <button
+                            type="button"
+                            onClick={onOpenQuestionBank}
+                            className="px-3.5 py-2.5 rounded-xl border border-[#5899B5]/40 bg-sky-50 hover:bg-sky-100 text-[#3D7690] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <Database size={14} /> From Question Bank
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={handleDownloadTemplate}
-                        className="px-3.5 py-2 rounded-xl border border-[#5899B5]/40 bg-[#5899B5]/5 hover:bg-[#5899B5]/15 text-[#3D7690] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                        className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:border-[#5899B5] text-slate-700 hover:text-[#3D7690] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                         <Download size={14} /> Coding Template (.xlsx)
                     </button>
@@ -316,14 +327,14 @@ const CodingSectionStudio = ({
                             setImportFeedback(null);
                             setImportOpen(true);
                         }}
-                        className="px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                        className="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                         <FileSpreadsheet size={14} /> Import Coding Excel
                     </button>
                     <button
                         type="button"
                         onClick={() => handleAddNew(null)}
-                        className="px-4 py-2 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
+                        className="px-4 py-2.5 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
                     >
                         <Plus size={15} /> Add Coding Problem
                     </button>

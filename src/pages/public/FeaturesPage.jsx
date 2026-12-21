@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline, ProgressRing, ScoreBars } from '../../components/landing/LandingFx';
+import { HeadingSvgStyles, CoderAvatarSvg } from '../../components/landing/HeadingSvgs';
 
 const CORE_FEATURES = [
     {
@@ -133,6 +134,7 @@ const FeaturesPage = () => {
     return (
         <MotionConfig reducedMotion="user">
             <PublicLayout>
+                <HeadingSvgStyles />
                 <div className="bg-white text-slate-900 pt-16">
                     {/* ═════════════ HERO ═════════════ */}
                     <section className="bg-[#F8FAFC] border-b border-slate-200 py-14 lg:py-20">
@@ -177,7 +179,7 @@ const FeaturesPage = () => {
                                     className="mt-7 flex flex-wrap items-center gap-3"
                                 >
                                     <Link
-                                        to="/"
+                                        to="/login"
                                         className="inline-flex items-center gap-2 h-11 px-5 rounded-xl bg-[#004AAD] hover:bg-[#003882] text-white text-[14.5px] font-semibold transition-colors"
                                     >
                                         Sign in to portal <ArrowRight size={15} />
@@ -234,15 +236,18 @@ const FeaturesPage = () => {
                     {/* ═════════════ 6 CORE FEATURES GRID ═════════════ */}
                     <section className="py-20">
                         <div className="max-w-6xl mx-auto px-5 lg:px-6">
-                            <Reveal className="max-w-2xl">
-                                <p className="text-sm font-semibold text-[#004AAD] mb-2">Core Modules</p>
-                                <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-slate-900 leading-tight">
-                                    Six tools that power your daily training
-                                </h2>
-                                <p className="mt-3 text-[16px] text-slate-600 leading-relaxed">
-                                    Each module connects directly to your college batch so your trainer, placement coordinator and you
-                                    are always looking at the same live record.
-                                </p>
+                            <Reveal className="flex items-center gap-5 max-w-3xl">
+                                <CoderAvatarSvg />
+                                <div>
+                                    <p className="text-sm font-semibold text-[#004AAD] mb-2">Core Modules</p>
+                                    <h2 className="text-[28px] sm:text-[34px] font-bold tracking-tight text-slate-900 leading-tight">
+                                        Six tools that power your daily training
+                                    </h2>
+                                    <p className="mt-3 text-[16px] text-slate-600 leading-relaxed">
+                                        Each module connects directly to your college batch so your trainer, placement coordinator and you
+                                        are always looking at the same live record.
+                                    </p>
+                                </div>
                             </Reveal>
 
                             <div className="mt-12 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -351,17 +356,15 @@ const FeaturesPage = () => {
                                             ].map((o) => (
                                                 <div
                                                     key={o.opt}
-                                                    className={`flex items-center justify-between px-4 py-3 rounded-xl border text-[14px] ${
-                                                        o.active
-                                                            ? 'border-[#004AAD] bg-blue-50/60 text-[#004AAD] font-semibold'
-                                                            : 'border-slate-200 text-slate-700'
-                                                    }`}
+                                                    className={`flex items-center justify-between px-4 py-3 rounded-xl border text-[14px] ${o.active
+                                                        ? 'border-[#004AAD] bg-blue-50/60 text-[#004AAD] font-semibold'
+                                                        : 'border-slate-200 text-slate-700'
+                                                        }`}
                                                 >
                                                     <div className="flex items-center gap-3">
                                                         <span
-                                                            className={`w-6 h-6 rounded-md text-xs font-bold flex items-center justify-center ${
-                                                                o.active ? 'bg-[#004AAD] text-white' : 'bg-slate-100 text-slate-600'
-                                                            }`}
+                                                            className={`w-6 h-6 rounded-md text-xs font-bold flex items-center justify-center ${o.active ? 'bg-[#004AAD] text-white' : 'bg-slate-100 text-slate-600'
+                                                                }`}
                                                         >
                                                             {o.opt}
                                                         </span>
@@ -441,7 +444,7 @@ const FeaturesPage = () => {
                                     </p>
                                 </div>
                                 <Link
-                                    to="/"
+                                    to="/login"
                                     className="shrink-0 inline-flex items-center gap-2 h-12 px-6 rounded-xl bg-white text-[#004AAD] text-[15px] font-semibold hover:bg-blue-50 transition-colors"
                                 >
                                     Go to Student Sign In <ArrowRight size={16} />

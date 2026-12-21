@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
-import { Plus, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Loader2, Clock, Target, Send, AlertCircle, ChevronDown, Bot, FileSpreadsheet, Upload, Download, X, Database, Users, Video, Mic, Monitor, ShieldAlert, CheckSquare, FileText, Code2, Globe, SlidersHorizontal } from 'lucide-react';
+import { Plus, Trash2, CheckCircle2, ChevronRight, ChevronLeft, Loader2, Clock, Target, Send, AlertCircle, ChevronDown, Bot, FileSpreadsheet, Upload, Download, X, Database, Users, Video, Mic, Monitor, ShieldAlert, CheckSquare, FileText, Code2, Globe, SlidersHorizontal, Layers } from 'lucide-react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import useAuthStore from '../../store/authStore';
 import useCollegeStore from '../../store/collegeStore';
 import { ConfirmModal, AlertModal, AIUploadModal } from '../../components/Modals';
 import CodingSectionStudio from '../../components/admin/CodingSectionStudio';
+import ExamQuestionBankConnectorModal from '../../components/admin/ExamQuestionBankConnectorModal';
+import PaperSectionModeCard from '../../components/admin/PaperSectionModeCard';
 import { ALL_LANGUAGE_IDS, DEFAULT_STARTER_CODES, createDefaultCodingDetails } from '../../utils/codingLanguages';
 
 const QUESTION_TYPES = [
@@ -96,28 +98,28 @@ const QuestionEditor = ({ question, index, onChange, onRemove, total, sections, 
                 {/* Question Type Selector */}
                 <div className="flex flex-col sm:flex-row gap-4">
                     <div className="flex-1">
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Question Type</label>
-                        <select value={q.type} onChange={(e) => handleTypeChange(e.target.value)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:bg-white focus:border-[#5899B5] outline-none appearance-none cursor-pointer" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'%3E%3C/path%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center' }}>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Question Type</label>
+                        <select value={q.type} onChange={(e) => handleTypeChange(e.target.value)} className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:bg-white focus:border-[#5899B5]">
                             {QUESTION_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
                         </select>
-                        <p className="text-xs text-slate-400 mt-1">{typeInfo?.description}</p>
+                        <p className="text-xs text-slate-400 mt-1.5">{typeInfo?.description}</p>
                     </div>
                     {enableSections && (
                         <div className="flex-1">
-                            <label className="block text-sm font-medium text-slate-700 mb-1">Section</label>
-                            <select value={q.sectionIndex || 0} onChange={(e) => onChange(q.id, 'sectionIndex', parseInt(e.target.value) || 0)} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:bg-white focus:border-[#5899B5] outline-none appearance-none cursor-pointer" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'%3E%3C/path%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center' }}>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">Section</label>
+                            <select value={q.sectionIndex || 0} onChange={(e) => onChange(q.id, 'sectionIndex', parseInt(e.target.value) || 0)} className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:bg-white focus:border-[#5899B5]">
                                 {sections && sections.length > 0 ? (
                                     sections.map((s, sIdx) => <option key={sIdx} value={sIdx}>{s.name}</option>)
                                 ) : (
                                     <option value="0">General</option>
                                 )}
                             </select>
-                            <p className="text-xs text-slate-400 mt-1">Assign to exam section</p>
+                            <p className="text-xs text-slate-400 mt-1.5">Assign to exam section</p>
                         </div>
                     )}
                     <div className="w-32">
-                        <label className="block text-sm font-medium text-slate-700 mb-1">Marks</label>
-                        <input type="number" min="1" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-center focus:bg-white focus:border-[#5899B5] outline-none" value={q.marks} onChange={(e) => onChange(q.id, 'marks', parseInt(e.target.value) || 1)} />
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Marks</label>
+                        <input type="number" min="1" className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-bold text-center focus:bg-white focus:border-[#5899B5]" value={q.marks} onChange={(e) => onChange(q.id, 'marks', parseInt(e.target.value) || 1)} />
                     </div>
                 </div>
 
@@ -229,12 +231,11 @@ const CreateExam = () => {
     const [overwriteQuestions, setOverwriteQuestions] = useState(true);
     const bulkFileRef = useRef(null);
 
-    // Question Bank Import state
+    // Question Bank Connector state (Course + Modules + Programming Inclusion/Exclusion)
     const [bankOpen, setBankOpen] = useState(false);
-    const [bankQuestions, setBankQuestions] = useState([]);
-    const [bankLoading, setBankLoading] = useState(false);
-    const [bankSelected, setBankSelected] = useState([]);
-    const [bankSearch, setBankSearch] = useState('');
+    const [bankDefaultProgMode, setBankDefaultProgMode] = useState('include');
+    const [courseBankModules, setCourseBankModules] = useState([]);
+    const [loadingCourseModules, setLoadingCourseModules] = useState(false);
 
     // Batch selection state
     const [availableBatches, setAvailableBatches] = useState([]);
@@ -247,6 +248,22 @@ const CreateExam = () => {
         scheduledDate: new Date().toISOString().slice(0, 16),
         expiryDate: '',
         sections: [],
+        questionBankBlueprint: null,
+        dynamicBankPaper: {
+            enabled: false,
+            mcqMode: 'fixed',
+            codingMode: 'fixed',
+            sourceCollegeId: '',
+            sourceCourseId: '',
+            sourceCourseName: '',
+            selectedModules: [],
+            objectiveCategories: ['sca', 'mca', 'fib', 'numeric', 'true_false'],
+            difficulty: '',
+            mcqCount: 10,
+            mcqMarks: 2,
+            codingCount: 1,
+            codingMarks: 10
+        },
         settings: { shuffleQuestions: true, showResultImmediately: true, allowReview: true, collectEmail: true, collectMobile: true, collectDepartment: true, enableCertificate: false, enableSections: false, enableNegativeMarking: false, negativeMarkValue: 0.25, randomizeQuestions: false, randomQuestionCount: 0, requireWebcam: false, requireMic: false, requireScreenshare: false, allowDownloadMarksheet: true, allowDownloadResponseMatrix: true, allowDownloadQuestionPaper: true, allowSkip: false }
     });
 
@@ -278,6 +295,35 @@ const CreateExam = () => {
             .finally(() => setLoadingBatches(false));
     }, [examData.collegeId, token]);
 
+    // Auto-fetch Course Question Bank Modules summary when Course changes
+    useEffect(() => {
+        if (!examData.courseId || !token) {
+            setCourseBankModules([]);
+            return;
+        }
+        let cancelled = false;
+        setLoadingCourseModules(true);
+        const params = examData.collegeId ? `?collegeId=${examData.collegeId}` : '';
+        axios
+            .get(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/question-bank/course-modules/${examData.courseId}${params}`, {
+                headers: { Authorization: `Bearer ${token}` }
+            })
+            .then((res) => {
+                if (!cancelled && res.data?.success) {
+                    setCourseBankModules(res.data.data?.modules || []);
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setCourseBankModules([]);
+            })
+            .finally(() => {
+                if (!cancelled) setLoadingCourseModules(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [examData.courseId, examData.collegeId, token]);
+
     // Data load for editing
     useEffect(() => {
         if (!isEditing || !token) return;
@@ -304,6 +350,23 @@ const CreateExam = () => {
                     scheduledDate: exam.scheduledDate ? new Date(exam.scheduledDate).toISOString().slice(0, 16) : new Date().toISOString().slice(0, 16),
                     expiryDate: exam.expiryDate ? new Date(exam.expiryDate).toISOString().slice(0, 16) : '',
                     sections: exam.sections || [],
+                    questionBankBlueprint: exam.questionBankBlueprint || null,
+                    dynamicBankPaper: {
+                        enabled: false,
+                        mcqMode: 'fixed',
+                        codingMode: 'fixed',
+                        sourceCollegeId: '',
+                        sourceCourseId: '',
+                        sourceCourseName: '',
+                        selectedModules: [],
+                        objectiveCategories: ['sca', 'mca', 'fib', 'numeric', 'true_false'],
+                        difficulty: '',
+                        mcqCount: 10,
+                        mcqMarks: 2,
+                        codingCount: 1,
+                        codingMarks: 10,
+                        ...(exam.dynamicBankPaper || {})
+                    },
                     settings: {
                         shuffleQuestions: true, showResultImmediately: true, allowReview: true, 
                         collectEmail: true, collectMobile: true, collectDepartment: true, enableCertificate: false, enableSections: false, enableNegativeMarking: false, negativeMarkValue: 0.25, randomizeQuestions: false, randomQuestionCount: 0,
@@ -328,6 +391,10 @@ const CreateExam = () => {
                         correctAnswers: q.type === 'multiple_correct' ? q.options?.choices?.filter(c => c.isCorrect).map(c => c.text) : [],
                         marks: q.points,
                         sectionIndex: q.sectionIndex || 0,
+                        sourceBankId: q.sourceBankId || null,
+                        sourceCourseId: q.sourceCourseId || null,
+                        sourceModuleNumber: q.sourceModuleNumber || null,
+                        sourceModuleName: q.sourceModuleName || '',
                         ...(q.type === 'coding' ? { codingDetails: { ...createDefaultCodingDetails(), ...(q.codingDetails || {}) } } : {})
                     })));
                 }
@@ -346,17 +413,46 @@ const CreateExam = () => {
     }, [isEditing, id, token, navigate, user, redirectPath]);
 
     const getActiveQuestionsForPublish = () => {
+        const dbp = examData.dynamicBankPaper || {};
+        const mcqMode = dbp.mcqMode || 'fixed';
+        const codingMode = dbp.codingMode || 'fixed';
         const mcqs = questions.filter((q) => q.type !== 'coding');
         const codings = questions.filter((q) => q.type === 'coding');
-        // If this is a pure Coding exam (only 1 untouched blank MCQ placeholder exists), exclude the blank placeholder automatically
+        // Exclude untouched blank MCQ placeholder when exam has Coding OR MCQ is random/none
         const isOnlyBlankMcq =
-            codings.length > 0 &&
+            (codings.length > 0 || mcqMode !== 'fixed' || codingMode === 'random') &&
             mcqs.length === 1 &&
             !mcqs[0].text.trim() &&
             !mcqs[0].correctAnswer &&
             (!mcqs[0].correctAnswers || mcqs[0].correctAnswers.length === 0);
-        const effectiveMcqs = isOnlyBlankMcq ? [] : mcqs;
-        return { effectiveMcqs, codings, combined: [...effectiveMcqs, ...codings] };
+        const effectiveMcqs = mcqMode === 'fixed' ? (isOnlyBlankMcq ? [] : mcqs) : [];
+        const effectiveCodings = codingMode === 'fixed' ? codings : [];
+        return { effectiveMcqs, codings: effectiveCodings, combined: [...effectiveMcqs, ...effectiveCodings], mcqMode, codingMode };
+    };
+
+    const getComputedExamTotals = () => {
+        const { effectiveMcqs, codings, mcqMode, codingMode } = getActiveQuestionsForPublish();
+        const dbp = examData.dynamicBankPaper || {};
+        const mcqTotalQs = mcqMode === 'random' ? Math.max(0, Number(dbp.mcqCount) || 0) : effectiveMcqs.length;
+        const mcqTotalMarks =
+            mcqMode === 'random'
+                ? mcqTotalQs * Math.max(1, Number(dbp.mcqMarks) || 2)
+                : effectiveMcqs.reduce((s, q) => s + (parseInt(q.marks) || 0), 0);
+        const codingTotalQs = codingMode === 'random' ? Math.max(0, Number(dbp.codingCount) || 0) : codings.length;
+        const codingTotalMarks =
+            codingMode === 'random'
+                ? codingTotalQs * Math.max(1, Number(dbp.codingMarks) || 10)
+                : codings.reduce((s, q) => s + (parseInt(q.marks) || 0), 0);
+        return {
+            mcqMode,
+            codingMode,
+            mcqTotalQs,
+            mcqTotalMarks,
+            codingTotalQs,
+            codingTotalMarks,
+            totalQs: mcqTotalQs + codingTotalQs,
+            totalMarks: mcqTotalMarks + codingTotalMarks
+        };
     };
 
     const validateAll = () => {
@@ -375,9 +471,16 @@ const CreateExam = () => {
         }
         if (!examData.passingPercentage || parseInt(examData.passingPercentage) <= 0 || parseInt(examData.passingPercentage) > 100) errs.push('Passing percentage must be between 1 and 100');
 
-        const { effectiveMcqs, codings, combined } = getActiveQuestionsForPublish();
-        if (combined.length === 0) {
-            errs.push('Add at least one MCQ or Coding question before publishing');
+        const { effectiveMcqs, codings, mcqMode, codingMode } = getActiveQuestionsForPublish();
+        const totals = getComputedExamTotals();
+        if (totals.totalQs === 0) {
+            errs.push('Add at least one fixed question or set a Random question count (> 0) before publishing');
+        }
+        if (mcqMode === 'random' && totals.mcqTotalQs === 0) {
+            errs.push('MCQ section is set to Random — enter at least 1 MCQ question count');
+        }
+        if (codingMode === 'random' && totals.codingTotalQs === 0) {
+            errs.push('Coding section is set to Random — enter at least 1 Coding question count');
         }
 
         effectiveMcqs.forEach((q, i) => {
@@ -416,14 +519,15 @@ const CreateExam = () => {
         setSubmitting(true);
         try {
             const { effectiveMcqs, codings, combined } = getActiveQuestionsForPublish();
-            const calculatedTotal = combined.reduce((acc, q) => acc + (parseInt(q.marks) || 0), 0);
+            const totals = getComputedExamTotals();
+            const calculatedTotal = totals.totalMarks;
 
             // Keep MCQ & Coding as cleanly separated exam sections when both exist
             let finalSections = Array.isArray(examData.sections) ? [...examData.sections] : [];
             let finalSettings = { ...(examData.settings || {}) };
             let codingSectionIdx = 0;
 
-            if (effectiveMcqs.length > 0 && codings.length > 0) {
+            if (totals.mcqTotalQs > 0 && totals.codingTotalQs > 0) {
                 finalSettings.enableSections = true;
                 if (finalSections.length === 0) {
                     finalSections = [
@@ -450,6 +554,8 @@ const CreateExam = () => {
                 ...examData, 
                 sections: finalSections,
                 settings: finalSettings,
+                questionBankBlueprint: examData.questionBankBlueprint || undefined,
+                dynamicBankPaper: examData.dynamicBankPaper || undefined,
                 batches: selectedBatches, 
                 totalMarks: calculatedTotal, 
                 questions: combined.map(q => ({ 
@@ -460,6 +566,10 @@ const CreateExam = () => {
                     correctAnswer: q.type === 'multiple_correct' ? JSON.stringify(q.correctAnswers) : q.correctAnswer, 
                     marks: q.marks,
                     sectionIndex: q.type === 'coding' && effectiveMcqs.length > 0 ? codingSectionIdx : (q.sectionIndex || 0),
+                    sourceBankId: q.sourceBankId || null,
+                    sourceCourseId: q.sourceCourseId || null,
+                    sourceModuleNumber: q.sourceModuleNumber || null,
+                    sourceModuleName: q.sourceModuleName || '',
                     ...(q.type === 'coding' ? { codingDetails: q.codingDetails } : {})
                 })) 
             };
@@ -729,38 +839,62 @@ const CreateExam = () => {
         }
     };
 
-    // Fetch bank questions
-    const fetchBankQuestions = async () => {
-        setBankLoading(true);
-        try {
-            const params = new URLSearchParams({ limit: 50 });
-            if (bankSearch) params.append('search', bankSearch);
-            const res = await axios.get(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/question-bank?${params}`, { headers: { Authorization: `Bearer ${token}` } });
-            setBankQuestions(res.data.data || []);
-        } catch (e) { console.error('Fetch bank error:', e); }
-        finally { setBankLoading(false); }
+    const openBankConnector = (defaultMode = 'include') => {
+        setBankDefaultProgMode(defaultMode);
+        setBankOpen(true);
     };
 
-    const handleBankImport = () => {
-        if (bankSelected.length === 0) return;
-        const selectedQs = bankQuestions.filter(q => bankSelected.includes(q._id));
-        const mappedQs = selectedQs.map(bq => ({
-            id: Date.now() + Math.random(),
-            type: bq.type,
-            text: bq.text,
-            options: bq.options?.choices?.map(c => c.text) || [],
-            correctAnswer: bq.type === 'multiple_correct' ? '' : bq.correctAnswerText || (bq.options?.choices?.find(c => c.isCorrect)?.text || ''),
-            correctAnswers: bq.type === 'multiple_correct' ? bq.options?.choices?.filter(c => c.isCorrect).map(c => c.text) : [],
-            marks: bq.points || 5
+    const handleBankConnectorImport = (mappedQs, meta = {}) => {
+        if (!Array.isArray(mappedQs) || mappedQs.length === 0) return;
+
+        // Sync exam courseId and save Question Bank Paper Blueprint tracking
+        setExamData((prev) => ({
+            ...prev,
+            courseId: prev.courseId || meta.courseId || '',
+            questionBankBlueprint: meta.blueprint || prev.questionBankBlueprint
         }));
-        setQuestions(prev => [...prev, ...mappedQs]);
-        setBankOpen(false);
-        setBankSelected([]);
-        setAlertState({ open: true, title: 'Imported!', message: `${mappedQs.length} question(s) imported from the bank.`, type: 'success' });
+
+        const addedObjCount = mappedQs.filter((q) => q.type !== 'coding').length;
+        const addedCodeCount = mappedQs.filter((q) => q.type === 'coding').length;
+        const addedMarks = mappedQs.reduce((sum, q) => sum + (Number(q.marks) || 0), 0);
+
+        setQuestions((prev) => {
+            if (meta.replaceExisting) {
+                if (meta.programmingMode === 'only') {
+                    return [...prev.filter((q) => q.type !== 'coding'), ...mappedQs];
+                }
+                if (meta.programmingMode === 'exclude') {
+                    return [...mappedQs, ...prev.filter((q) => q.type === 'coding')];
+                }
+                return mappedQs;
+            }
+
+            // Strip untouched blank default MCQ placeholder automatically
+            const isOnlyBlankMcq =
+                prev.length === 1 &&
+                prev[0].type !== 'coding' &&
+                !prev[0].text.trim() &&
+                !prev[0].correctAnswer &&
+                (!prev[0].correctAnswers || prev[0].correctAnswers.length === 0);
+
+            const base = isOnlyBlankMcq ? [] : prev;
+            return [...base, ...mappedQs];
+        });
+
+        const parts = [];
+        if (addedObjCount > 0) parts.push(`${addedObjCount} MCQ/Objective`);
+        if (addedCodeCount > 0) parts.push(`${addedCodeCount} Coding`);
+        const modeLabel = meta.blueprint?.generationMode === 'random' ? 'Randomly generated' : 'Imported';
+        setAlertState({
+            open: true,
+            title: 'Question Bank Paper Ready',
+            message: `${modeLabel} ${parts.join(' + ')} (${addedMarks} Marks total) and saved blueprint tracking.`,
+            type: 'success'
+        });
     };
 
     return (
-        <div className={`${step === 3 ? 'max-w-6xl' : 'max-w-4xl'} mx-auto space-y-6 pb-8 transition-all duration-200`}>
+        <div className={`${step === 3 ? 'max-w-6xl' : 'max-w-5xl'} mx-auto px-2 sm:px-4 py-2 space-y-6 pb-12 transition-all duration-200`}>
             {/* Header + Clickable 4-Step Section Stepper */}
             <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
@@ -814,25 +948,194 @@ const CreateExam = () => {
 
             {/* Step 1: Details */}
             {step === 1 && (
-                <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-5">
-                    <h3 className="text-lg font-bold text-slate-900">Exam Details</h3>
-                    <div><label className="block text-sm font-medium text-slate-700 mb-1">Exam Title *</label><input className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold focus:bg-white focus:border-[#5899B5] outline-none" placeholder="e.g. Python Programming — Final Assessment 2026" value={examData.title} onChange={(e) => setExamData({ ...examData, title: e.target.value })} /></div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <div><label className="block text-sm font-medium text-slate-700 mb-1">College *</label><select disabled={!!effectiveCollegeId || user?.role === 'college_admin'} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none disabled:opacity-60" value={examData.collegeId} onChange={(e) => setExamData({ ...examData, collegeId: e.target.value, courseId: '' })}><option value="">Select college</option>{colleges.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
-                        <div><label className="block text-sm font-medium text-slate-700 mb-1">Course *</label><select disabled={!examData.collegeId || loadingCourses} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none disabled:opacity-60" value={examData.courseId} onChange={(e) => setExamData({ ...examData, courseId: e.target.value })}><option value="">{loadingCourses ? 'Loading courses...' : 'Select course'}</option>{courses.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}</select></div>
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 space-y-6">
+                    <div>
+                        <h3 className="text-lg font-bold text-slate-900">Exam Details</h3>
+                        <p className="text-xs text-slate-500 mt-1">Configure your assessment basics, target batches, schedule, and optionally pull questions directly from your Course Question Bank.</p>
                     </div>
+
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Exam Title *</label>
+                        <input
+                            className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#5899B5]"
+                            placeholder="e.g. Python Programming — Final Assessment 2026"
+                            value={examData.title}
+                            onChange={(e) => setExamData({ ...examData, title: e.target.value })}
+                        />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">College *</label>
+                            <select
+                                disabled={!!effectiveCollegeId || user?.role === 'college_admin'}
+                                className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:border-[#5899B5] disabled:opacity-65"
+                                value={examData.collegeId}
+                                onChange={(e) => {
+                                    setExamData({ ...examData, collegeId: e.target.value, courseId: '' });
+                                    setSelectedBatches([]);
+                                }}
+                            >
+                                <option value="">Select college</option>
+                                {colleges.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">Course *</label>
+                            <select
+                                disabled={!examData.collegeId || loadingCourses}
+                                className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:border-[#5899B5] disabled:opacity-65"
+                                value={examData.courseId}
+                                onChange={(e) => {
+                                    setExamData({ ...examData, courseId: e.target.value });
+                                    setSelectedBatches([]);
+                                }}
+                            >
+                                <option value="">
+                                    {loadingCourses ? 'Loading courses...' : courses.length === 0 ? 'No courses found for college' : 'Select course'}
+                                </option>
+                                {courses.map(c => (
+                                    <option key={c._id} value={c._id}>
+                                        {c.name} {c.code ? `(${c.code})` : ''} — {c.modulesCount || 5} Modules
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Direct Question Bank Connection Panel (Always available — works with specific Course/Modules OR Random across entire bank) */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-start gap-3">
+                                <div className="w-9 h-9 rounded-lg bg-white border border-slate-200 text-[#3D7690] flex items-center justify-center shrink-0">
+                                    <Database size={17} />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-bold text-slate-900">
+                                        Schedule Paper from Question Bank (Manual or Random)
+                                    </p>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        {examData.courseId
+                                            ? loadingCourseModules
+                                                ? 'Checking modules in Question Bank...'
+                                                : `${courseBankModules.length} module(s) detected • ${courseBankModules.reduce((s, m) => s + (m.objectiveCount || 0), 0)} Objective & ${courseBankModules.reduce((s, m) => s + (m.codingCount || 0), 0)} Programming questions available`
+                                            : 'Pick Course & Modules, set MCQ/Coding counts & marks, or auto-generate randomly from the entire Question Bank.'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => openBankConnector('include')}
+                                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold transition cursor-pointer"
+                                >
+                                    <Database size={14} />
+                                    Schedule from Question Bank
+                                </button>
+                            </div>
+                        </div>
+
+                        {examData.questionBankBlueprint?.connected && (
+                            <div className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 rounded-lg bg-white border border-emerald-200 text-xs text-slate-700">
+                                <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                                <span className="font-semibold text-emerald-800">
+                                    Bank Blueprint Tracked ({examData.questionBankBlueprint.generationMode === 'random' ? 'Random' : 'Manual'}):
+                                </span>
+                                <span>{examData.questionBankBlueprint.sourceCourseName || 'All Courses'}</span>
+                                {Array.isArray(examData.questionBankBlueprint.selectedModules) &&
+                                    examData.questionBankBlueprint.selectedModules.length > 0 && (
+                                        <span className="text-slate-500">
+                                            • Modules {examData.questionBankBlueprint.selectedModules.join(', ')}
+                                        </span>
+                                    )}
+                                <span className="text-slate-500">
+                                    • {examData.questionBankBlueprint.mcqCount || 0} MCQ
+                                    {examData.questionBankBlueprint.mcqMarks ? ` (${examData.questionBankBlueprint.mcqMarks}m each)` : ''}
+                                    {' + '}
+                                    {examData.questionBankBlueprint.codingCount || 0} Coding
+                                    {examData.questionBankBlueprint.codingMarks ? ` (${examData.questionBankBlueprint.codingMarks}m each)` : ''}
+                                </span>
+                            </div>
+                        )}
+
+                        {examData.courseId && courseBankModules.length > 0 && (
+                            <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-200/80">
+                                {courseBankModules.map((m) => (
+                                    <span
+                                        key={m.moduleNumber}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700"
+                                    >
+                                        <Layers size={11} className="text-[#5899B5]" />
+                                        <span>{m.label}</span>
+                                        <span className="text-slate-400 font-mono">
+                                            ({m.questionCount} Qs{m.codingCount > 0 ? ` · ${m.codingCount} Code` : ''})
+                                        </span>
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Per-Section Fixed vs Per-Student Random Paper Controls (MCQs Random + Coding Fixed, Vice Versa, Both Random, or Both Fixed) */}
+                    <PaperSectionModeCard
+                        value={examData.dynamicBankPaper || {}}
+                        onChange={(nextDbp) => setExamData((prev) => ({ ...prev, dynamicBankPaper: nextDbp }))}
+                        token={token}
+                        colleges={colleges}
+                        lockCollege={!!effectiveCollegeId || user?.role === 'college_admin'}
+                        defaultCollegeId={examData.collegeId}
+                        defaultCourseId={examData.courseId}
+                        fixedMcqCount={getActiveQuestionsForPublish().effectiveMcqs.length}
+                        fixedMcqMarks={getActiveQuestionsForPublish().effectiveMcqs.reduce((s, q) => s + (parseInt(q.marks) || 0), 0)}
+                        fixedCodingCount={codingQuestions.length}
+                        fixedCodingMarks={codingQuestions.reduce((s, q) => s + (parseInt(q.marks) || 0), 0)}
+                        allowHalfMcqMarks={false}
+                    />
+
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                        <div><label className="block text-sm font-medium text-slate-700 mb-1">Department</label><input className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none" placeholder="e.g. CS" value={examData.department} onChange={(e) => setExamData({ ...examData, department: e.target.value })} /></div>
-                        <div><label className="block text-sm font-medium text-slate-700 mb-1">Duration (minutes)</label><div className="relative"><Clock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input type="number" className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none" value={examData.duration} onChange={(e) => setExamData({ ...examData, duration: e.target.value })} /></div></div>
-                        <div><label className="block text-sm font-medium text-slate-700 mb-1">Total Marks</label><div className="relative"><Target size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" /><input type="number" readOnly className="w-full pl-9 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white outline-none cursor-not-allowed text-slate-500" value={questions.reduce((acc, q) => acc + (parseInt(q.marks) || 0), 0)} /></div><p className="text-xs text-slate-400 mt-1">Calculated automatically</p></div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">Department</label>
+                            <input
+                                className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:border-[#5899B5]"
+                                placeholder="e.g. CS"
+                                value={examData.department}
+                                onChange={(e) => setExamData({ ...examData, department: e.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">Duration (minutes)</label>
+                            <div className="relative">
+                                <Clock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    type="number"
+                                    className="w-full h-11 pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:border-[#5899B5]"
+                                    value={examData.duration}
+                                    onChange={(e) => setExamData({ ...examData, duration: e.target.value })}
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <label className="block text-sm font-medium text-slate-700 mb-2">Total Marks</label>
+                            <div className="relative">
+                                <Target size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    type="number"
+                                    readOnly
+                                    className="w-full h-11 pl-10 pr-4 bg-slate-50 border border-slate-200 rounded-lg text-sm cursor-not-allowed text-slate-500"
+                                    value={getComputedExamTotals().totalMarks}
+                                />
+                            </div>
+                            <p className="text-xs text-slate-400 mt-1.5">Calculated automatically</p>
+                        </div>
                     </div>
 
                     {/* Target Batches Multi-Select */}
-                    <div className="pt-4 border-t border-slate-100">
-                        <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-2">
-                            <Users size={14} className="text-[#5899B5]" /> Target Batches *
+                    <div className="pt-5 border-t border-slate-100">
+                        <label className="block text-sm font-medium text-slate-700 mb-1.5 flex items-center gap-2">
+                            <Users size={15} className="text-[#5899B5]" /> Target Batches *
                         </label>
-                        <p className="text-xs text-slate-400 mb-3">Select batches that this exam targets. Each batch will receive a unique access key.</p>
+                        <p className="text-xs text-slate-400 mb-3.5">Select batches that this exam targets. Each batch will receive a unique access key.</p>
                         {!examData.collegeId ? (
                             <p className="text-xs text-slate-400 italic">Select a college first to load batches.</p>
                         ) : loadingBatches ? (
@@ -843,19 +1146,19 @@ const CreateExam = () => {
                                 return bCourseId?.toString() === examData.courseId;
                             }) : availableBatches;
                             return filteredBatches.length === 0 ? (
-                                <div className="py-4 text-center border-2 border-dashed border-slate-200 rounded-xl">
+                                <div className="py-5 text-center border-2 border-dashed border-slate-200 rounded-xl">
                                     <Users size={24} className="text-slate-200 mx-auto mb-2" />
                                     <p className="text-xs text-slate-400">No batches found for this college{examData.courseId ? ' & course' : ''}. Create batches first.</p>
                                 </div>
                             ) : (
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                                     {filteredBatches.map(batch => {
                                         const batchId = batch._id;
                                         const isChecked = selectedBatches.includes(batchId);
                                         return (
                                             <label key={batchId}
-                                                className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-all ${
-                                                    isChecked ? 'bg-blue-50 border-[#5899B5]/30' : 'bg-white border-slate-200 hover:border-slate-300'
+                                                className={`flex items-center gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
+                                                    isChecked ? 'bg-sky-50 border-[#5899B5]' : 'bg-white border-slate-200 hover:border-slate-300'
                                                 }`}
                                             >
                                                 <input type="checkbox" checked={isChecked}
@@ -863,7 +1166,7 @@ const CreateExam = () => {
                                                     className="w-4 h-4 rounded accent-[#5899B5]" />
                                                 <div className="min-w-0">
                                                     <p className="text-sm font-medium text-slate-800 truncate">{batch.batchName}</p>
-                                                    <p className="text-[10px] text-slate-400 truncate">{batch.department} · {batch.courseId?.name || ''}</p>
+                                                    <p className="text-[11px] text-slate-400 truncate mt-0.5">{batch.department} · {batch.courseId?.name || ''}</p>
                                                 </div>
                                             </label>
                                         );
@@ -873,18 +1176,26 @@ const CreateExam = () => {
                         })()}
                     </div>
 
-                    <div><label className="block text-sm font-medium text-slate-700 mb-1">Instructions</label><textarea className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none min-h-[100px]" placeholder="Enter exam instructions for students..." value={examData.instructions} onChange={(e) => setExamData({ ...examData, instructions: e.target.value })} /></div>
+                    <div>
+                        <label className="block text-sm font-medium text-slate-700 mb-2">Instructions</label>
+                        <textarea
+                            className="w-full px-4 py-3.5 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 focus:bg-white focus:border-[#5899B5] min-h-[110px]"
+                            placeholder="Enter exam instructions for students..."
+                            value={examData.instructions}
+                            onChange={(e) => setExamData({ ...examData, instructions: e.target.value })}
+                        />
+                    </div>
                     
-                    <div className="pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="pt-5 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-5">
                         <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1 flex items-center gap-2"><Clock size={14} className="text-[#5899B5]" /> Scheduled Start *</label>
-                            <input type="datetime-local" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold focus:bg-white focus:border-[#5899B5] outline-none" value={examData.scheduledDate} onChange={(e) => setExamData({ ...examData, scheduledDate: e.target.value })} />
-                            <p className="text-[10px] text-slate-400 mt-1">When students can first begin entering the access key.</p>
+                            <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-2"><Clock size={14} className="text-[#5899B5]" /> Scheduled Start *</label>
+                            <input type="datetime-local" className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800 focus:bg-white focus:border-[#5899B5]" value={examData.scheduledDate} onChange={(e) => setExamData({ ...examData, scheduledDate: e.target.value })} />
+                            <p className="text-[11px] text-slate-400 mt-1.5">When students can first begin entering the access key.</p>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-slate-700 mb-1 flex items-center gap-2"><AlertCircle size={14} className="text-amber-500" /> Expiry Date & Time (Optional)</label>
-                            <input type="datetime-local" className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold focus:bg-white focus:border-[#5899B5] outline-none" value={examData.expiryDate} onChange={(e) => setExamData({ ...examData, expiryDate: e.target.value })} />
-                            <p className="text-[10px] text-slate-400 mt-1">Leave blank for manual session termination by trainer.</p>
+                            <label className="block text-sm font-medium text-slate-700 mb-2 flex items-center gap-2"><AlertCircle size={14} className="text-amber-500" /> Expiry Date & Time (Optional)</label>
+                            <input type="datetime-local" className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-semibold text-slate-800 focus:bg-white focus:border-[#5899B5]" value={examData.expiryDate} onChange={(e) => setExamData({ ...examData, expiryDate: e.target.value })} />
+                            <p className="text-[11px] text-slate-400 mt-1.5">Leave blank for manual session termination by trainer.</p>
                         </div>
                     </div>
                 </div>
@@ -893,34 +1204,35 @@ const CreateExam = () => {
             {/* Step 2: MCQ & Objective Section */}
             {step === 2 && (
                 <div className="space-y-5">
-                    <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 bg-white rounded-xl border border-slate-200 p-5">
+                    <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 bg-white rounded-2xl border border-slate-200 p-6">
                         <div>
                             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#5899B5]">
                                 Section A • Objective Assessment
                             </span>
-                            <h3 className="text-lg font-bold text-slate-900">MCQ &amp; Objective Questions</h3>
-                            <p className="text-sm text-slate-500">
-                                {mcqQuestions.length} MCQ/objective question{mcqQuestions.length !== 1 ? 's' : ''} added • Coding questions live in their own separate Coding Section page.
+                            <h3 className="text-lg font-bold text-slate-900 mt-0.5">MCQ &amp; Objective Questions</h3>
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                                {mcqQuestions.length} MCQ/objective question{mcqQuestions.length !== 1 ? 's' : ''} added • Connect your Question Bank by Course, Modules &amp; Programming rules.
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-2.5">
                             <button 
                                 onClick={() => setShowAIOptions(true)} 
-                                className="flex items-center gap-2 px-3.5 py-2 border border-indigo-200 bg-indigo-50 text-indigo-600 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-all cursor-pointer"
+                                className="flex items-center gap-2 px-3.5 py-2.5 border border-slate-200 bg-white text-slate-700 text-xs font-semibold rounded-lg hover:bg-slate-50 transition-all cursor-pointer"
                             >
-                                <Bot size={15} /> AI OCR
+                                <Bot size={15} className="text-[#5899B5]" /> AI OCR
                             </button>
                             <button
                                 onClick={() => setBulkImport(prev => ({ ...prev, open: true, result: null, file: null }))}
-                                className="flex items-center gap-2 px-3.5 py-2 border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-emerald-100 transition-all cursor-pointer"
+                                className="flex items-center gap-2 px-3.5 py-2.5 border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold rounded-lg hover:bg-emerald-100 transition-all cursor-pointer"
                             >
                                 <FileSpreadsheet size={15} /> Excel Import
                             </button>
                             <button
-                                onClick={() => { setBankOpen(true); fetchBankQuestions(); }}
-                                className="flex items-center gap-2 px-3.5 py-2 border border-violet-200 bg-violet-50 text-violet-600 text-xs sm:text-sm font-semibold rounded-lg hover:bg-violet-100 transition-all cursor-pointer"
+                                type="button"
+                                onClick={() => openBankConnector('include')}
+                                className="flex items-center gap-2 px-3.5 py-2.5 border border-[#5899B5]/50 bg-sky-50 text-[#3D7690] text-xs font-semibold rounded-lg hover:bg-sky-100 transition-all cursor-pointer"
                             >
-                                <Database size={15} /> From Bank
+                                <Database size={15} /> From Question Bank
                             </button>
                             <button
                                 type="button"
@@ -928,11 +1240,11 @@ const CreateExam = () => {
                                     if (codingQuestions.length === 0) addCodingQuestionFromStudio(null);
                                     setStep(3);
                                 }}
-                                className="flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer shadow-xs"
+                                className="flex items-center gap-2 px-3.5 py-2.5 border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold rounded-lg transition-all cursor-pointer"
                             >
-                                <Code2 size={16} className="text-[#7CC4E0]" /> Add Coding ({codingQuestions.length})
+                                <Code2 size={15} className="text-[#3D7690]" /> Coding ({codingQuestions.length})
                             </button>
-                            <button onClick={() => addQuestion('single_correct')} className="flex items-center gap-2 px-4 py-2 bg-[#5899B5] text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-[#3D7690] cursor-pointer"><Plus size={16} /> Add MCQ</button>
+                            <button onClick={() => addQuestion('single_correct')} className="flex items-center gap-2 px-4 py-2.5 bg-[#5899B5] text-white text-xs font-semibold rounded-lg hover:bg-[#3D7690] cursor-pointer"><Plus size={15} /> Add MCQ</button>
                         </div>
                     </div>
 
@@ -982,9 +1294,9 @@ const CreateExam = () => {
                                     if (codingQuestions.length === 0) addCodingQuestionFromStudio(null);
                                     setStep(3);
                                 }}
-                                className="px-4 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs font-semibold text-white hover:bg-slate-800 transition-colors flex items-center gap-1.5 cursor-pointer"
+                                className="px-4 py-2 bg-sky-50 border border-[#5899B5]/40 rounded-lg text-xs font-semibold text-[#3D7690] hover:bg-sky-100 transition-colors flex items-center gap-1.5 cursor-pointer"
                             >
-                                <Code2 size={13} className="text-[#7CC4E0]" /> Open Coding Section Page →
+                                <Code2 size={13} /> Open Coding Section Page →
                             </button>
                         </div>
                     </div>
@@ -1003,6 +1315,7 @@ const CreateExam = () => {
                     onDuplicateCodingQuestion={duplicateCodingQuestion}
                     onApplyPolicyToAll={applyCodingPolicyToAll}
                     onImportCodingQuestions={handleImportCodingQuestions}
+                    onOpenQuestionBank={() => openBankConnector('only')}
                     onBackToMcq={() => setStep(2)}
                     token={token}
                 />
@@ -1086,19 +1399,18 @@ const CreateExam = () => {
 
                         {examData.settings.enableNegativeMarking && (
                             <div className="border-t border-slate-100 pt-6 mt-6 max-w-xs">
-                                <label className="block text-sm font-medium text-slate-700 mb-1">Negative Mark Value</label>
+                                <label className="block text-sm font-medium text-slate-700 mb-2">Negative Mark Value</label>
                                 <select 
                                     value={examData.settings.negativeMarkValue || 0.25} 
                                     onChange={(e) => setExamData({ ...examData, settings: { ...examData.settings, negativeMarkValue: parseFloat(e.target.value) || 0.25 } })} 
-                                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:bg-white focus:border-[#5899B5] outline-none appearance-none cursor-pointer"
-                                    style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'%3E%3C/path%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 12px center' }}
+                                    className="w-full h-11 px-4 bg-slate-50 border border-slate-200 rounded-lg text-sm font-medium focus:bg-white focus:border-[#5899B5]"
                                 >
                                     <option value="0.25">0.25</option>
                                     <option value="0.5">0.5</option>
                                     <option value="0.75">0.75</option>
                                     <option value="1">1.0</option>
                                 </select>
-                                <p className="text-xs text-slate-400 mt-1">Deducted per incorrect question attempt</p>
+                                <p className="text-xs text-slate-400 mt-1.5">Deducted per incorrect question attempt</p>
                             </div>
                         )}
 
@@ -1233,34 +1545,55 @@ const CreateExam = () => {
 
                     {/* Summary */}
                     {(() => {
-                        const { effectiveMcqs, codings, combined } = getActiveQuestionsForPublish();
-                        const mcqMarks = effectiveMcqs.reduce((s, q) => s + (parseInt(q.marks) || 0), 0);
-                        const codingMarks = codings.reduce((s, q) => s + (parseInt(q.marks) || 0), 0);
+                        const { combined } = getActiveQuestionsForPublish();
+                        const totals = getComputedExamTotals();
                         return (
                             <div className="bg-slate-50 rounded-xl border border-slate-200 p-6 space-y-4">
                                 <h3 className="text-lg font-bold text-slate-900">Exam Summary</h3>
                                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                                     <div><span className="text-slate-500">Title</span><p className="font-semibold text-slate-900">{examData.title || '—'}</p></div>
                                     <div><span className="text-slate-500">Duration</span><p className="font-semibold text-slate-900">{examData.duration} min</p></div>
-                                    <div><span className="text-slate-500">Total Marks</span><p className="font-semibold text-slate-900">{mcqMarks + codingMarks}</p></div>
-                                    <div><span className="text-slate-500">Total Questions</span><p className="font-semibold text-slate-900">{combined.length}</p></div>
+                                    <div><span className="text-slate-500">Total Marks</span><p className="font-semibold text-slate-900">{totals.totalMarks}</p></div>
+                                    <div><span className="text-slate-500">Total Questions</span><p className="font-semibold text-slate-900">{totals.totalQs}</p></div>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                                     <div className="p-3.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between text-xs">
                                         <div>
-                                            <span className="font-semibold text-slate-800 block">Section A: MCQ &amp; Objective</span>
-                                            <span className="text-slate-500">{effectiveMcqs.length} questions • {mcqMarks} marks</span>
+                                            <span className="font-semibold text-slate-800 block">
+                                                Section A: MCQ &amp; Objective ({totals.mcqMode === 'random' ? 'Random / Student' : totals.mcqMode === 'none' ? 'Excluded' : 'Fixed'})
+                                            </span>
+                                            <span className="text-slate-500">{totals.mcqTotalQs} questions • {totals.mcqTotalMarks} marks</span>
                                         </div>
-                                        <button type="button" onClick={() => setStep(2)} className="text-[#3D7690] font-semibold hover:underline cursor-pointer">Edit</button>
+                                        <button type="button" onClick={() => setStep(totals.mcqMode === 'random' ? 1 : 2)} className="text-[#3D7690] font-semibold hover:underline cursor-pointer">Edit</button>
                                     </div>
                                     <div className="p-3.5 rounded-xl bg-white border border-[#5899B5]/30 flex items-center justify-between text-xs">
                                         <div>
-                                            <span className="font-semibold text-[#3D7690] flex items-center gap-1.5"><Code2 size={13} /> Section B: Coding</span>
-                                            <span className="text-slate-500">{codings.length} coding problem{codings.length !== 1 ? 's' : ''} • {codingMarks} marks</span>
+                                            <span className="font-semibold text-[#3D7690] flex items-center gap-1.5">
+                                                <Code2 size={13} /> Section B: Coding ({totals.codingMode === 'random' ? 'Random / Student' : totals.codingMode === 'none' ? 'Excluded' : 'Fixed'})
+                                            </span>
+                                            <span className="text-slate-500">{totals.codingTotalQs} coding problem{totals.codingTotalQs !== 1 ? 's' : ''} • {totals.codingTotalMarks} marks</span>
                                         </div>
-                                        <button type="button" onClick={() => setStep(3)} className="text-[#3D7690] font-semibold hover:underline cursor-pointer">Edit</button>
+                                        <button type="button" onClick={() => setStep(totals.codingMode === 'random' ? 1 : 3)} className="text-[#3D7690] font-semibold hover:underline cursor-pointer">Edit</button>
                                     </div>
                                 </div>
+                                {examData.questionBankBlueprint?.connected && (
+                                    <div className="p-3.5 rounded-xl bg-white border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <div className="flex items-center gap-2 text-slate-700">
+                                            <Database size={14} className="text-[#5899B5]" />
+                                            <span>
+                                                <b>Question Bank Track:</b> {examData.questionBankBlueprint.sourceCourseName || 'All Courses'}
+                                                {examData.questionBankBlueprint.selectedModules?.length > 0
+                                                    ? ` (Modules ${examData.questionBankBlueprint.selectedModules.join(', ')})`
+                                                    : ' (All Modules)'}
+                                                {' · '}
+                                                {examData.questionBankBlueprint.generationMode === 'random' ? 'Random Auto-Pull' : 'Manual Selection'}
+                                            </span>
+                                        </div>
+                                        <span className="text-[11px] font-mono text-emerald-700 font-semibold">
+                                            {combined.filter((q) => q.sourceBankId).length} Qs linked to Bank
+                                        </span>
+                                    </div>
+                                )}
                             </div>
                         );
                     })()}
@@ -1268,14 +1601,15 @@ const CreateExam = () => {
             )}
 
             {/* Navigation Bar */}
-            <div className="flex justify-between items-center p-5 bg-white rounded-xl border border-slate-200 mt-8 shadow-sm">
-                <button disabled={step === 1} onClick={() => setStep(step - 1)} className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-slate-500 hover:text-slate-700 disabled:opacity-0 cursor-pointer"><ChevronLeft size={16} /> Back</button>
+            <div className="flex justify-between items-center px-6 py-4 bg-white rounded-2xl border border-slate-200 mt-6">
+                <button disabled={step === 1} onClick={() => setStep(step - 1)} className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-600 hover:text-slate-900 disabled:opacity-0 cursor-pointer"><ChevronLeft size={16} /> Back</button>
+                <span className="text-xs text-slate-400 hidden sm:inline">Step {step} of 4</span>
                 {step < 4 ? (
-                    <button onClick={() => setStep(step + 1)} className="flex items-center gap-2 px-6 py-2.5 bg-[#5899B5] text-white rounded-lg text-sm font-semibold hover:bg-[#3D7690] transition-colors shadow-md active:scale-95 cursor-pointer">
+                    <button onClick={() => setStep(step + 1)} className="flex items-center gap-2 px-6 py-2.5 bg-[#5899B5] text-white rounded-lg text-sm font-semibold hover:bg-[#3D7690] transition-colors cursor-pointer">
                         {step === 2 ? 'Next: Coding Section' : step === 3 ? 'Next: Settings & Publish' : 'Next'} <ChevronRight size={16} />
                     </button>
                 ) : (
-                    <button disabled={submitting} onClick={handlePublish} className="flex items-center gap-2 px-8 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-colors shadow-md active:scale-95 cursor-pointer">{submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} {submitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Exam'}</button>
+                    <button disabled={submitting} onClick={handlePublish} className="flex items-center gap-2 px-7 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 transition-colors cursor-pointer">{submitting ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} {submitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Create Exam'}</button>
                 )}
             </div>
 
@@ -1408,86 +1742,21 @@ const CreateExam = () => {
                 </div>
             )}
 
-            {/* ========== IMPORT FROM BANK MODAL ========== */}
-            {bankOpen && (
-                <div className="fixed inset-0 z-[200] bg-black/50 backdrop-blur-sm flex items-center justify-center p-6">
-                    <div className="bg-white rounded-[2rem] shadow-2xl max-w-2xl w-full p-8 relative max-h-[80vh] flex flex-col">
-                        <button onClick={() => setBankOpen(false)} className="absolute top-5 right-5 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-all">
-                            <X size={18} />
-                        </button>
-
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className="w-12 h-12 bg-violet-50 rounded-xl flex items-center justify-center">
-                                <Database size={24} className="text-violet-600" />
-                            </div>
-                            <div>
-                                <h3 className="text-lg font-bold text-slate-900">Import from Question Bank</h3>
-                                <p className="text-sm text-slate-400">Select questions from the centralized repository</p>
-                            </div>
-                        </div>
-
-                        {/* Search */}
-                        <div className="relative mb-4">
-                            <input
-                                type="text"
-                                value={bankSearch}
-                                onChange={(e) => { setBankSearch(e.target.value); }}
-                                onKeyDown={(e) => e.key === 'Enter' && fetchBankQuestions()}
-                                className="w-full pl-4 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:bg-white focus:border-[#5899B5] outline-none"
-                                placeholder="Search questions... (press Enter)"
-                            />
-                        </div>
-
-                        {/* Questions list */}
-                        <div className="flex-1 overflow-y-auto space-y-2 mb-4">
-                            {bankLoading ? (
-                                <div className="py-12 flex flex-col items-center justify-center gap-2">
-                                    <Loader2 className="animate-spin text-[#5899B5]" size={24} />
-                                    <p className="text-xs text-slate-400">Loading bank...</p>
-                                </div>
-                            ) : bankQuestions.length === 0 ? (
-                                <div className="py-12 text-center">
-                                    <Database size={32} className="text-slate-200 mx-auto mb-3" />
-                                    <p className="text-sm text-slate-500">No questions found in the bank.</p>
-                                    <p className="text-xs text-slate-400 mt-1">Add questions to the Question Bank first.</p>
-                                </div>
-                            ) : bankQuestions.map((bq) => (
-                                <label key={bq._id} className={`flex items-start gap-3 p-4 rounded-xl border cursor-pointer transition-all ${
-                                    bankSelected.includes(bq._id) ? 'bg-violet-50 border-violet-300' : 'bg-white border-slate-200 hover:border-slate-300'
-                                }`}>
-                                    <input type="checkbox" checked={bankSelected.includes(bq._id)}
-                                        onChange={() => setBankSelected(prev => prev.includes(bq._id) ? prev.filter(id => id !== bq._id) : [...prev, bq._id])}
-                                        className="w-4 h-4 rounded accent-violet-600 mt-0.5" />
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-2 mb-1 flex-wrap">
-                                            <span className="px-2 py-0.5 bg-slate-100 rounded text-[10px] font-bold text-slate-600 uppercase">{bq.type?.replace('_', ' ')}</span>
-                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                                bq.difficulty === 'easy' ? 'bg-emerald-100 text-emerald-700' : bq.difficulty === 'hard' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'
-                                            }`}>{bq.difficulty}</span>
-                                            {bq.subject && <span className="px-2 py-0.5 bg-blue-50 rounded text-[10px] font-bold text-blue-600">{bq.subject}</span>}
-                                            {bq.bloomsLevel && <span className="px-2 py-0.5 bg-indigo-50 rounded text-[10px] font-bold text-indigo-600">{bq.bloomsLevel}</span>}
-                                        </div>
-                                        <p className="text-sm text-slate-800 font-medium line-clamp-2">{bq.text}</p>
-                                    </div>
-                                    <span className="text-xs font-bold text-slate-500">{bq.points} pts</span>
-                                </label>
-                            ))}
-                        </div>
-
-                        {/* Footer */}
-                        <div className="flex justify-between items-center pt-4 border-t border-slate-100">
-                            <span className="text-sm text-slate-500 font-medium">{bankSelected.length} selected</span>
-                            <button
-                                onClick={handleBankImport}
-                                disabled={bankSelected.length === 0}
-                                className="flex items-center gap-2 px-6 py-2.5 bg-violet-600 text-white text-sm font-bold rounded-xl hover:bg-violet-700 disabled:opacity-40 transition-all shadow-lg shadow-violet-200"
-                            >
-                                <Plus size={16} /> Import {bankSelected.length > 0 ? `(${bankSelected.length})` : ''}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* ========== CONNECT QUESTION BANK MODAL (Course + Modules + Programming + Randomizer + Marks) ========== */}
+            <ExamQuestionBankConnectorModal
+                isOpen={bankOpen}
+                onClose={() => setBankOpen(false)}
+                token={token}
+                targetType="exam"
+                colleges={colleges}
+                collegeId={examData.collegeId}
+                lockCollege={!!effectiveCollegeId || user?.role === 'college_admin'}
+                courses={courses}
+                defaultCourseId={examData.courseId}
+                defaultProgrammingMode={bankDefaultProgMode}
+                existingQuestions={questions}
+                onImportQuestions={handleBankConnectorImport}
+            />
         </div>
     );
 };

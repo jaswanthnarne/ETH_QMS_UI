@@ -32,6 +32,57 @@ const MainLayout = ({ children }) => {
     const [unreadCount, setUnreadCount] = useState(0);
     const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
     const socketRef = useRef(null);
+    const lastTrackedPathRef = useRef('');
+
+    // Track every page & tab visited after login (deduplicated so re-renders never double-log)
+    useEffect(() => {
+        const activeTok = isStudent ? studentToken : token;
+        if (!activeTok) return;
+        const fullRoute = `${location.pathname}${location.search || ''}`;
+        if (lastTrackedPathRef.current === fullRoute) return;
+        lastTrackedPathRef.current = fullRoute;
+
+        const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+        const params = new URLSearchParams(location.search || '');
+        const tab = params.get('tab');
+
+        const tabMeta = {
+            dashboard: { cat: 'navigation', label: 'Opened Student Dashboard' },
+            'meta-batch': { cat: 'navigation', label: 'Opened Meta Batch overview' },
+            'enter-exam': { cat: 'exam', label: 'Opened Exam Entry room' },
+            'practice-exams': { cat: 'practice', label: 'Opened Practice Exams arena' },
+            'company-arena': { cat: 'coding', label: 'Opened Code2Career Coding Arena' },
+            placement: { cat: 'placement', label: 'Opened Campus Placements tab' },
+            attendance: { cat: 'attendance', label: 'Opened Attendance tracker' },
+            todo: { cat: 'todo', label: 'Opened To-Do List' },
+            'study-material': { cat: 'materials', label: 'Opened Study Materials' },
+            bytebase: { cat: 'materials', label: 'Opened ByteBase language reference' },
+            algoplay: { cat: 'games', label: 'Opened AlgoPlay visual games' },
+            blogs: { cat: 'blogs', label: 'Opened Blogs Hub' },
+            games: { cat: 'games', label: 'Opened Brain Games' },
+            'type-speed': { cat: 'games', label: 'Opened Typing Speed lab' },
+            profile: { cat: 'profile', label: 'Opened Profile settings' },
+            security: { cat: 'auth', label: 'Opened Account Security settings' }
+        };
+
+        const info = tab && tabMeta[tab]
+            ? tabMeta[tab]
+            : { cat: 'navigation', label: `Visited ${location.pathname}` };
+
+        const endpoint = isStudent ? `${apiUrl}/student/activity` : `${apiUrl}/auth/activity`;
+        axios
+            .post(
+                endpoint,
+                {
+                    category: info.cat,
+                    action: 'PAGE_VIEW',
+                    summary: info.label,
+                    path: fullRoute
+                },
+                { headers: { Authorization: `Bearer ${activeTok}` } }
+            )
+            .catch(() => {});
+    }, [location.pathname, location.search, isStudent, token, studentToken]);
 
     const fetchNotifications = async () => {
         try {
@@ -249,6 +300,16 @@ const MainLayout = ({ children }) => {
     }, [location.pathname, user, selectedCollegeId, clearSelectedCollege]);
 
     const handleLogout = () => {
+        if (token) {
+            const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+            axios
+                .post(
+                    `${apiUrl}/auth/activity`,
+                    { category: 'auth', action: 'LOGOUT', summary: 'Logged out of management console', path: '/console/admin' },
+                    { headers: { Authorization: `Bearer ${token}` } }
+                )
+                .catch(() => {});
+        }
         logout();
         clearSelectedCollege();
         navigate('/console/admin');
@@ -258,8 +319,18 @@ const MainLayout = ({ children }) => {
     const displayName = isStudent ? student?.name : user?.firstName;
     const displayRole = isStudent ? 'Student' : user?.role?.replace('_', ' ');
     const displayLogout = isStudent ? () => {
+        if (studentToken) {
+            const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+            axios
+                .post(
+                    `${apiUrl}/student/activity`,
+                    { category: 'auth', action: 'LOGOUT', summary: 'Student logged out of portal', path: '/login' },
+                    { headers: { Authorization: `Bearer ${studentToken}` } }
+                )
+                .catch(() => {});
+        }
         logoutStudent();
-        navigate('/portal');
+        navigate('/login');
     } : handleLogout;
 
     return (

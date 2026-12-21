@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import PublicLayout from '../../layouts/PublicLayout';
 import { Reveal, DrawUnderline, Photo, CountUp } from '../../components/landing/LandingFx';
+import { HeadingSvgStyles, CampusStudentAvatarSvg } from '../../components/landing/HeadingSvgs';
 
 const CAMPUS_PHOTOS = [
     {
@@ -165,6 +166,7 @@ const CampusLifePage = () => {
     return (
         <MotionConfig reducedMotion="user">
             <PublicLayout>
+                <HeadingSvgStyles />
                 {/* ══════════════════════════════════════════════════════════════════
                     HERO SECTION
                    ══════════════════════════════════════════════════════════════════ */}
@@ -294,13 +296,16 @@ const CampusLifePage = () => {
                 <section className="py-16 sm:py-20 bg-white border-b border-slate-200/80">
                     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
-                            <div>
-                                <div className="text-[12px] font-bold uppercase tracking-wider text-[#004AAD] mb-2">
-                                    Inside Ethnotech Classrooms & Labs
+                            <div className="flex items-center gap-5">
+                                <CampusStudentAvatarSvg />
+                                <div>
+                                    <div className="text-[12px] font-bold uppercase tracking-wider text-[#004AAD] mb-2">
+                                        Inside Ethnotech Classrooms &amp; Labs
+                                    </div>
+                                    <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+                                        Real moments from our training centers
+                                    </h2>
                                 </div>
-                                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                                    Real moments from our training centers
-                                </h2>
                             </div>
 
                             {/* Category Filter Pills */}
@@ -318,8 +323,8 @@ const CampusLifePage = () => {
                                             type="button"
                                             onClick={() => setActiveFilter(tab.id)}
                                             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer border ${active
-                                                    ? 'bg-[#004AAD] text-white border-[#004AAD] shadow-xs'
-                                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                                ? 'bg-[#004AAD] text-white border-[#004AAD] shadow-xs'
+                                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                                                 }`}
                                         >
                                             {tab.label}
@@ -459,7 +464,7 @@ const CampusLifePage = () => {
                                     </p>
                                     <div className="flex flex-wrap items-center gap-3">
                                         <Link
-                                            to="/#login"
+                                            to="/login"
                                             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#004AAD] hover:bg-[#003882] text-white text-sm font-semibold shadow-xs transition-all"
                                         >
                                             <span>Go to Student Sign In</span>

@@ -132,7 +132,7 @@ const Exams = () => {
     );
 
     return (
-        <div className="space-y-6">
+        <div className="px-1 sm:px-2 py-1 space-y-6 pb-10">
             {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
