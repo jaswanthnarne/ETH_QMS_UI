@@ -218,6 +218,8 @@ const ExamQuestionBankConnectorModal = ({
     // Programming inclusion/exclusion + objective category filters
     const [programmingMode, setProgrammingMode] = useState(defaultProgrammingMode); // 'include' | 'exclude' | 'only'
     const [selectedObjCats, setSelectedObjCats] = useState([...ALL_OBJ_CAT_IDS]);
+    const [selectedBankName, setSelectedBankName] = useState('');
+    const [availableBanks, setAvailableBanks] = useState([]);
     const [difficulty, setDifficulty] = useState('');
     const [search, setSearch] = useState('');
 
@@ -255,6 +257,8 @@ const ExamQuestionBankConnectorModal = ({
         if (!isOpen) return;
         setSelectedCollegeId(collegeId || '');
         setCourseId(defaultCourseId || '');
+        setSelectedBankName('');
+        setAvailableBanks([]);
         setProgrammingMode(defaultProgrammingMode || 'include');
         setSelectedObjCats([...ALL_OBJ_CAT_IDS]);
         setDifficulty('');
@@ -298,24 +302,29 @@ const ExamQuestionBankConnectorModal = ({
         };
     }, [isOpen, selectedCollegeId, collegeId, lockCollege, token]);
 
-    // Auto-fetch Course Modules when courseId changes
+    // Auto-fetch Course Modules & Named Banks when courseId or selectedBankName changes
     useEffect(() => {
         if (!isOpen || !token || !courseId) {
             setModules([]);
             setSelectedModules([]);
+            setAvailableBanks([]);
             return;
         }
         let cancelled = false;
         setModulesLoading(true);
-        const params = selectedCollegeId ? `?collegeId=${selectedCollegeId}` : '';
+        const params = new URLSearchParams();
+        if (selectedCollegeId) params.set('collegeId', selectedCollegeId);
+        if (selectedBankName) params.set('bankName', selectedBankName);
+        const qs = params.toString() ? `?${params.toString()}` : '';
         axios
-            .get(`${API}/question-bank/course-modules/${courseId}${params}`, {
+            .get(`${API}/question-bank/course-modules/${courseId}${qs}`, {
                 headers: { Authorization: `Bearer ${token}` }
             })
             .then((res) => {
                 if (!cancelled && res.data?.success) {
                     const list = res.data.data?.modules || [];
                     setModules(list);
+                    setAvailableBanks(res.data.data?.availableBanks || []);
                     setSelectedModules(list.map((m) => m.moduleNumber));
                     setModuleScope('multiple');
                 }
@@ -324,6 +333,7 @@ const ExamQuestionBankConnectorModal = ({
                 if (!cancelled) {
                     setModules([]);
                     setSelectedModules([]);
+                    setAvailableBanks([]);
                 }
             })
             .finally(() => {
@@ -332,7 +342,7 @@ const ExamQuestionBankConnectorModal = ({
         return () => {
             cancelled = true;
         };
-    }, [isOpen, token, courseId, selectedCollegeId]);
+    }, [isOpen, token, courseId, selectedCollegeId, selectedBankName]);
 
     // Fetch matching questions from Question Bank
     const fetchBankQuestions = useCallback(async () => {
@@ -349,6 +359,7 @@ const ExamQuestionBankConnectorModal = ({
             const params = new URLSearchParams({ limit: '250', page: '1' });
             if (selectedCollegeId) params.set('collegeId', selectedCollegeId);
             if (courseId) params.set('courseId', courseId);
+            if (selectedBankName) params.set('bankName', selectedBankName);
             if (courseId && selectedModules.length > 0) {
                 params.set('modules', selectedModules.join(','));
             }
@@ -388,6 +399,7 @@ const ExamQuestionBankConnectorModal = ({
         token,
         selectedCollegeId,
         courseId,
+        selectedBankName,
         selectedModules,
         programmingMode,
         selectedObjCats,
@@ -611,11 +623,11 @@ const ExamQuestionBankConnectorModal = ({
                             </span>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div>
                                 <div className="flex items-center justify-between mb-2">
                                     <label className="text-xs font-semibold text-slate-700">
-                                        Question Bank (Course &amp; College Code)
+                                        Course (College Code)
                                     </label>
                                     {lockCollege && scopedCollegeInfo && (
                                         <span className="px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-[#3D7690] text-[10.5px] font-bold">
@@ -632,6 +644,7 @@ const ExamQuestionBankConnectorModal = ({
                                             setSelectedCollegeId(picked.collegeId);
                                         }
                                         setCourseId(e.target.value);
+                                        setSelectedBankName('');
                                     }}
                                     className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5] disabled:opacity-60"
                                 >
@@ -645,6 +658,31 @@ const ExamQuestionBankConnectorModal = ({
                                     {bankCatalog.map((b) => (
                                         <option key={`${b.collegeId}-${b.courseId}`} value={b.courseId}>
                                             {b.label} — {b.totalQuestions} Qs{b.codingCount > 0 ? ` (${b.codingCount} Code)` : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 mb-2">
+                                    Question Bank Name (Version)
+                                </label>
+                                <select
+                                    disabled={!courseId || availableBanks.length === 0}
+                                    value={selectedBankName}
+                                    onChange={(e) => setSelectedBankName(e.target.value)}
+                                    className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5] disabled:opacity-60"
+                                >
+                                    <option value="">
+                                        {!courseId
+                                            ? 'Select a course to pick a bank version'
+                                            : availableBanks.length === 0
+                                            ? 'All Question Banks in Course'
+                                            : `All Versions (${availableBanks.length})`}
+                                    </option>
+                                    {availableBanks.map((bn) => (
+                                        <option key={bn.bankName} value={bn.bankName}>
+                                            {bn.bankName} — {bn.totalQuestions} Qs{bn.codingCount > 0 ? ` (${bn.codingCount} Code)` : ''}
                                         </option>
                                     ))}
                                 </select>

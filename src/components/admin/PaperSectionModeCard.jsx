@@ -41,9 +41,11 @@ const PaperSectionModeCard = ({
     const [scopedCollegeInfo, setScopedCollegeInfo] = useState(null);
     const [catalogTotals, setCatalogTotals] = useState({ totalQuestions: 0, objectiveCount: 0, codingCount: 0 });
     const [modules, setModules] = useState([]);
+    const [courseBanks, setCourseBanks] = useState([]);
 
     const effectiveCollegeId = lockCollege ? (defaultCollegeId || value.sourceCollegeId || '') : (value.sourceCollegeId || defaultCollegeId || '');
     const effectiveCourseId = value.sourceCourseId || '';
+    const effectiveBankName = value.sourceBankName || '';
 
     // Directly fetch Question Bank catalog (Course Name + College Code + Live Question & Coding Counts)
     useEffect(() => {
@@ -67,30 +69,38 @@ const PaperSectionModeCard = ({
         };
     }, [hasRandom, token, effectiveCollegeId]);
 
-    // Load modules for sourceCourseId
+    // Load modules & named banks for sourceCourseId
     useEffect(() => {
         if (!hasRandom || !token || !effectiveCourseId) {
             setModules([]);
+            setCourseBanks([]);
             return;
         }
         let cancelled = false;
-        const params = effectiveCollegeId ? `?collegeId=${effectiveCollegeId}` : '';
+        const params = new URLSearchParams();
+        if (effectiveCollegeId) params.set('collegeId', effectiveCollegeId);
+        if (effectiveBankName) params.set('bankName', effectiveBankName);
+        const qs = params.toString() ? `?${params.toString()}` : '';
         axios
-            .get(`${API}/question-bank/course-modules/${effectiveCourseId}${params}`, {
+            .get(`${API}/question-bank/course-modules/${effectiveCourseId}${qs}`, {
                 headers: { Authorization: `Bearer ${token}` }
             })
             .then((res) => {
                 if (!cancelled && res.data?.success) {
                     setModules(res.data.data?.modules || []);
+                    setCourseBanks(res.data.data?.availableBanks || []);
                 }
             })
             .catch(() => {
-                if (!cancelled) setModules([]);
+                if (!cancelled) {
+                    setModules([]);
+                    setCourseBanks([]);
+                }
             });
         return () => {
             cancelled = true;
         };
-    }, [hasRandom, token, effectiveCourseId, effectiveCollegeId]);
+    }, [hasRandom, token, effectiveCourseId, effectiveCollegeId, effectiveBankName]);
 
     const patch = (nextPartial) => {
         const merged = {
@@ -99,6 +109,7 @@ const PaperSectionModeCard = ({
             sourceCollegeId: value.sourceCollegeId || defaultCollegeId || '',
             sourceCourseId: value.sourceCourseId !== undefined ? value.sourceCourseId : defaultCourseId || '',
             sourceCourseName: value.sourceCourseName || '',
+            sourceBankName: value.sourceBankName || '',
             selectedModules: Array.isArray(value.selectedModules) ? value.selectedModules : [],
             objectiveCategories:
                 Array.isArray(value.objectiveCategories) && value.objectiveCategories.length > 0
@@ -371,10 +382,10 @@ const PaperSectionModeCard = ({
                         </span>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
                             <label className="block text-xs font-semibold text-slate-700 mb-2">
-                                Question Bank (Course &amp; College Code)
+                                Course (College Code)
                             </label>
                             <select
                                 value={effectiveCourseId}
@@ -386,6 +397,7 @@ const PaperSectionModeCard = ({
                                             : found?.collegeId || value.sourceCollegeId || '',
                                         sourceCourseId: e.target.value,
                                         sourceCourseName: found?.label || found?.courseName || '',
+                                        sourceBankName: '',
                                         selectedModules: []
                                     });
                                 }}
@@ -393,12 +405,37 @@ const PaperSectionModeCard = ({
                             >
                                 <option value="">
                                     {scopedCollegeInfo
-                                        ? `All Question Banks in ${scopedCollegeInfo.code} (${catalogTotals.totalQuestions} Qs)`
-                                        : `All Question Banks Across Colleges (${catalogTotals.totalQuestions} Qs)`}
+                                        ? `All Courses in ${scopedCollegeInfo.code} (${catalogTotals.totalQuestions} Qs)`
+                                        : `All Courses Across Colleges (${catalogTotals.totalQuestions} Qs)`}
                                 </option>
                                 {bankCatalog.map((b) => (
                                     <option key={`${b.collegeId}-${b.courseId}`} value={b.courseId}>
                                         {b.label} — {b.totalQuestions} Qs{b.codingCount > 0 ? ` (${b.codingCount} Code)` : ''} · {b.modulesCount} Mod
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-2">
+                                Question Bank Name (Version)
+                            </label>
+                            <select
+                                disabled={!effectiveCourseId || courseBanks.length === 0}
+                                value={effectiveBankName}
+                                onChange={(e) => patch({ sourceBankName: e.target.value, selectedModules: [] })}
+                                className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5] disabled:opacity-60"
+                            >
+                                <option value="">
+                                    {!effectiveCourseId
+                                        ? 'Select a course to pick a bank version'
+                                        : courseBanks.length === 0
+                                        ? 'All Question Banks in Course'
+                                        : `All Question Banks (${courseBanks.length} version${courseBanks.length === 1 ? '' : 's'})`}
+                                </option>
+                                {courseBanks.map((bn) => (
+                                    <option key={bn.bankName} value={bn.bankName}>
+                                        {bn.bankName} — {bn.totalQuestions} Qs{bn.codingCount > 0 ? ` (${bn.codingCount} Code)` : ''}
                                     </option>
                                 ))}
                             </select>

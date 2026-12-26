@@ -4,7 +4,7 @@ import {
     School, BookOpen, Users, FileText, TrendingUp, Loader2, Activity,
     ChevronRight, Building2, UserPlus, Download, ShieldCheck, User,
     GraduationCap, Trash2, Copy, Book, Clock, Upload, Database, Layers, Send,
-    ArrowLeftRight, CalendarCheck, Briefcase, FileSpreadsheet, Trophy
+    ArrowLeftRight, CalendarCheck, Briefcase, FileSpreadsheet, Trophy, ClipboardCheck
 } from 'lucide-react';
 import {
     AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid,
@@ -13,70 +13,43 @@ import {
 import useAuthStore from '../store/authStore';
 import useCollegeStore from '../store/collegeStore';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import ActivityHeatmapGraph from '../components/common/ActivityHeatmapGraph';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
-const StatCard = ({ label, value, icon: Icon, color, loading, onClick }) => {
-    let bgClass = "bg-blue-50 text-blue-600";
-    let borderHover = "hover:border-blue-200";
-
-    if (color.includes("indigo")) {
-        bgClass = "bg-indigo-50 text-indigo-600";
-        borderHover = "hover:border-indigo-200";
-    } else if (color.includes("purple")) {
-        bgClass = "bg-purple-50 text-purple-600";
-        borderHover = "hover:border-purple-200";
-    } else if (color.includes("emerald")) {
-        bgClass = "bg-emerald-50 text-emerald-600";
-        borderHover = "hover:border-emerald-200";
-    } else if (color.includes("orange")) {
-        bgClass = "bg-orange-50 text-orange-600";
-        borderHover = "hover:border-orange-200";
-    } else if (color.includes("blue")) {
-        bgClass = "bg-blue-50 text-blue-600";
-        borderHover = "hover:border-blue-200";
-    }
-
-    return (
-        <motion.div
-            whileHover={onClick ? { y: -2, scale: 1.005 } : { y: -2 }}
-            transition={{ type: "spring", stiffness: 300, damping: 20 }}
-            onClick={onClick}
-            className={`bg-white p-5 rounded-2xl border border-slate-100 hover:shadow-md hover:shadow-slate-100/30 transition-all flex items-center gap-4 ${onClick ? 'cursor-pointer' : ''} ${borderHover}`}
-        >
-            <div className={`w-10 h-10 rounded-xl ${bgClass} flex items-center justify-center flex-shrink-0 transition-transform duration-300`}>
-                <Icon size={18} />
+const MetricCell = ({ label, value, icon: Icon, loading, onClick, subtext }) => (
+    <div
+        onClick={onClick}
+        className={`px-5 py-4 flex flex-col justify-between gap-2 transition-colors ${onClick ? 'cursor-pointer hover:bg-slate-50/90' : ''}`}
+    >
+        <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-500 truncate">{label}</span>
+            <Icon size={15} className="text-slate-400 shrink-0" />
+        </div>
+        {loading ? (
+            <div className="h-7 w-16 bg-slate-100 animate-pulse rounded" />
+        ) : (
+            <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-semibold tracking-tight text-slate-900 tabular-nums leading-none">
+                    {value}
+                </span>
+                {subtext && <span className="text-xs text-slate-400">{subtext}</span>}
             </div>
-
-            <div className="space-y-0.5 flex-1 min-w-0">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    {label}
-                </p>
-                {loading ? (
-                    <div className="h-6 w-16 bg-slate-100 animate-pulse rounded-md mt-1" />
-                ) : (
-                    <h3 className="text-2xl font-bold tracking-tight text-slate-900 leading-none mt-0.5">
-                        {value}
-                    </h3>
-                )}
-            </div>
-        </motion.div>
-    );
-};
+        )}
+    </div>
+);
 
 /* ── Audit Action Helpers ── */
 const ACTION_ICONS = {
-    CREATE_COLLEGE: { icon: GraduationCap, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    UPDATE_COLLEGE: { icon: GraduationCap, color: 'text-blue-600', bg: 'bg-blue-50' },
-    DELETE_COLLEGE: { icon: Trash2, color: 'text-red-600', bg: 'bg-red-50' },
-    CREATE_TRAINER: { icon: User, color: 'text-violet-600', bg: 'bg-violet-50' },
-    DELETE_TRAINER: { icon: Trash2, color: 'text-red-600', bg: 'bg-red-50' },
-    CREATE_EXAM: { icon: FileText, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-    DELETE_EXAM: { icon: Trash2, color: 'text-red-600', bg: 'bg-red-50' },
-    CLONE_EXAM: { icon: Copy, color: 'text-amber-600', bg: 'bg-amber-50' },
-    BULK_IMPORT_QUESTIONS: { icon: Book, color: 'text-teal-600', bg: 'bg-teal-50' },
+    CREATE_COLLEGE: { icon: GraduationCap, color: 'text-slate-600', bg: 'bg-slate-100' },
+    UPDATE_COLLEGE: { icon: GraduationCap, color: 'text-slate-600', bg: 'bg-slate-100' },
+    DELETE_COLLEGE: { icon: Trash2, color: 'text-rose-600', bg: 'bg-rose-50' },
+    CREATE_TRAINER: { icon: User, color: 'text-slate-600', bg: 'bg-slate-100' },
+    DELETE_TRAINER: { icon: Trash2, color: 'text-rose-600', bg: 'bg-rose-50' },
+    CREATE_EXAM: { icon: FileText, color: 'text-slate-600', bg: 'bg-slate-100' },
+    DELETE_EXAM: { icon: Trash2, color: 'text-rose-600', bg: 'bg-rose-50' },
+    CLONE_EXAM: { icon: Copy, color: 'text-slate-600', bg: 'bg-slate-100' },
+    BULK_IMPORT_QUESTIONS: { icon: Book, color: 'text-slate-600', bg: 'bg-slate-100' },
 };
 const ACTION_LABELS = {
     CREATE_COLLEGE: 'Created College', UPDATE_COLLEGE: 'Updated College',
@@ -260,31 +233,28 @@ const Dashboard = () => {
     };
 
     const statCards = [
-        { label: 'Colleges', value: stats.colleges, icon: School, color: 'bg-blue-600', roles: ['super_admin', 'ops_admin'] },
-        { label: 'Courses', value: stats.courses, icon: BookOpen, color: 'bg-indigo-600' },
-        { label: 'Trainers', value: stats.trainers || 0, icon: UserPlus, color: 'bg-purple-600' },
-        { label: 'Attempts', value: stats.attempts || 0, icon: Users, color: 'bg-orange-600' },
+        { label: 'Colleges', value: stats.colleges, icon: School, roles: ['super_admin', 'ops_admin'], path: '/admin/colleges' },
+        { label: 'Courses', value: stats.courses, icon: BookOpen, path: '/admin/courses' },
+        { label: 'Trainers', value: stats.trainers || 0, icon: UserPlus, path: '/admin/trainers' },
+        { label: 'Exam Submissions', value: stats.attempts || 0, icon: Users, path: '/analytics' },
     ];
 
     /* ── Active Trainers Panel (Global view) ── */
     const ActiveTrainersPanel = () => (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col h-full shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
-            <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                    <UserPlus size={18} className="text-[#5899B5]" />
-                    <h3 className="text-lg font-bold text-slate-900">Active Trainers</h3>
-                </div>
-                <button onClick={() => navigate('/admin/trainers')} className="text-xs font-semibold text-[#5899B5] hover:underline flex items-center gap-1">
-                    Manage <ChevronRight size={14} />
+        <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col h-full">
+            <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-slate-100">
+                <h3 className="text-sm font-semibold text-slate-900">Active Trainers</h3>
+                <button onClick={() => navigate('/admin/trainers')} className="text-xs font-medium text-[#3D7690] hover:underline flex items-center gap-0.5 cursor-pointer">
+                    Manage <ChevronRight size={13} />
                 </button>
             </div>
             
-            <div className="space-y-3 flex-1 overflow-y-auto pr-2 custom-scrollbar max-h-64">
+            <div className="divide-y divide-slate-100 flex-1 overflow-y-auto max-h-64">
                 {loading ? (
                     Array.from({ length: 3 }).map((_, i) => (
-                        <div key={i} className="flex gap-3 p-3 rounded-lg border border-slate-100">
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 animate-pulse flex-shrink-0" />
-                            <div className="flex-1 space-y-2 py-1">
+                        <div key={i} className="flex gap-3 py-3">
+                            <div className="w-8 h-8 rounded-lg bg-slate-100 animate-pulse flex-shrink-0" />
+                            <div className="flex-1 space-y-2 py-0.5">
                                 <div className="h-3.5 bg-slate-100 animate-pulse rounded w-3/4" />
                                 <div className="h-3 bg-slate-50 animate-pulse rounded w-1/2" />
                             </div>
@@ -292,40 +262,21 @@ const Dashboard = () => {
                     ))
                 ) : !stats.activeTrainers || stats.activeTrainers.length === 0 ? (
                     <div className="py-8 text-center text-slate-400">
-                        <UserPlus size={24} className="mx-auto text-slate-200 mb-2" />
-                        <p className="text-sm">No trainers available</p>
+                        <p className="text-xs">No trainers available</p>
                     </div>
                 ) : (
                     stats.activeTrainers.map((trainer) => (
-                        <div key={trainer.id} className="relative group flex items-center gap-3 p-3 rounded-xl border border-slate-100 hover:border-[#5899B5]/20 hover:bg-blue-50/30 transition-all cursor-default">
-                            <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#5899B5] flex items-center justify-center font-bold text-sm">
+                        <div key={trainer.id} className="flex items-center gap-3 py-2.5">
+                            <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-semibold text-xs shrink-0">
                                 {trainer.initials}
                             </div>
                             <div className="flex-1 min-w-0">
-                                <h4 className="text-sm font-bold text-slate-900 truncate">{trainer.name}</h4>
+                                <h4 className="text-sm font-medium text-slate-900 truncate">{trainer.name}</h4>
                                 <p className="text-xs text-slate-500 truncate">{trainer.collegeName}</p>
                             </div>
-                            
-                            {/* Hover tooltip for stats */}
-                            <div className="absolute right-full mr-2 inset-y-0 flex items-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10">
-                                <div className="bg-slate-900 text-white text-xs whitespace-nowrap p-3 rounded-xl shadow-lg flex gap-3">
-                                    <div className="flex flex-col">
-                                        <span className="text-slate-400 text-[10px] uppercase font-semibold tracking-wider">College</span>
-                                        <span className="font-semibold">{trainer.collegeName}</span>
-                                    </div>
-                                    <div className="w-px bg-slate-700" />
-                                    <div className="flex flex-col">
-                                        <span className="text-slate-400 text-[10px] uppercase font-semibold tracking-wider">Tests Done</span>
-                                        <span className="font-semibold text-emerald-400">{trainer.testsDone} tests</span>
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div className="text-right">
-                                <div className="text-xs font-semibold text-[#5899B5] bg-blue-50 px-2.5 py-1 rounded-lg">
-                                    {trainer.testsDone} tests
-                                </div>
-                            </div>
+                            <span className="text-xs font-medium text-slate-600 tabular-nums shrink-0">
+                                {trainer.testsDone} tests
+                            </span>
                         </div>
                     ))
                 )}
@@ -335,18 +286,18 @@ const Dashboard = () => {
 
     /* ── Recent Activity Panel (shared by both views) ── */
     const RecentActivityPanel = () => (
-        <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
-            <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-bold text-slate-900">Recent Activity</h3>
-                <button onClick={() => navigate(selectedCollegeId ? `/college/${selectedCollegeId}/admin/audit` : '/admin/audit')} className="text-xs font-semibold text-[#5899B5] hover:underline flex items-center gap-1">
-                    View all <ChevronRight size={14} />
+        <div className="bg-white rounded-xl border border-slate-200 p-5">
+            <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-slate-100">
+                <h3 className="text-sm font-semibold text-slate-900">Recent Activity</h3>
+                <button onClick={() => navigate(selectedCollegeId ? `/college/${selectedCollegeId}/admin/audit` : '/admin/audit')} className="text-xs font-medium text-[#3D7690] hover:underline flex items-center gap-0.5 cursor-pointer">
+                    Audit log <ChevronRight size={13} />
                 </button>
             </div>
-            <div className="space-y-1">
+            <div className="divide-y divide-slate-100">
                 {logsLoading ? (
                     Array.from({ length: 5 }).map((_, i) => (
-                        <div key={i} className="flex gap-3 p-3 rounded-lg">
-                            <div className="w-8 h-8 rounded-lg bg-slate-100 animate-pulse flex-shrink-0" />
+                        <div key={i} className="flex gap-3 py-3">
+                            <div className="w-7 h-7 rounded-md bg-slate-100 animate-pulse flex-shrink-0" />
                             <div className="flex-1 space-y-2">
                                 <div className="h-3.5 bg-slate-100 animate-pulse rounded w-3/4" />
                                 <div className="h-3 bg-slate-50 animate-pulse rounded w-1/2" />
@@ -355,7 +306,6 @@ const Dashboard = () => {
                     ))
                 ) : recentLogs.length === 0 ? (
                     <div className="py-10 text-center">
-                        <ShieldCheck size={28} className="mx-auto text-slate-200 mb-2" />
                         <p className="text-xs text-slate-400">No activity recorded yet</p>
                     </div>
                 ) : (
@@ -363,21 +313,23 @@ const Dashboard = () => {
                         const meta = getActionMeta(log.action);
                         const IconComp = meta.icon;
                         return (
-                            <div key={log._id} className="flex gap-3 p-3 rounded-lg hover:bg-slate-50 transition-colors group">
-                                <div className={`w-8 h-8 rounded-lg ${meta.bg} flex items-center justify-center flex-shrink-0`}>
-                                    <IconComp size={14} className={meta.color} />
+                            <div key={log._id} className="flex items-center justify-between gap-3 py-2.5">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className={`w-7 h-7 rounded-md ${meta.bg} flex items-center justify-center flex-shrink-0`}>
+                                        <IconComp size={13} className={meta.color} />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-medium text-slate-900 truncate">
+                                            {ACTION_LABELS[log.action] || log.action}
+                                        </p>
+                                        <p className="text-xs text-slate-500 truncate">
+                                            {log.targetName || '—'} · {log.userName}
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="flex-1 min-w-0">
-                                    <p className="text-sm font-semibold text-slate-900 truncate">
-                                        {ACTION_LABELS[log.action] || log.action}
-                                    </p>
-                                    <p className="text-xs text-slate-500 mt-0.5 truncate">
-                                        {log.targetName || '—'} <span className="text-slate-300 mx-1">·</span> {log.userName}
-                                    </p>
-                                    <span className="text-[10px] text-slate-400 font-medium flex items-center gap-1 mt-1">
-                                        <Clock size={10} /> {formatTimeAgo(log.createdAt)}
-                                    </span>
-                                </div>
+                                <span className="text-[11px] text-slate-400 font-mono whitespace-nowrap shrink-0">
+                                    {formatTimeAgo(log.createdAt)}
+                                </span>
                             </div>
                         );
                     })
@@ -388,73 +340,69 @@ const Dashboard = () => {
 
     /* ── Performance Charts Panel ── */
     const PerformancePanel = () => (
-        <div className="lg:col-span-2 bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
-            <div className="flex items-center justify-between mb-6">
-                <div className="flex items-center gap-3">
-                    <Activity size={20} className="text-slate-400" />
-                    <div>
-                        <h3 className="text-lg font-bold text-slate-900">Performance Overview</h3>
-                        <p className="text-xs text-slate-400 mt-0.5">Last 7 days submission trends</p>
-                    </div>
+        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
+            <div className="flex items-center justify-between pb-4 mb-5 border-b border-slate-100">
+                <div>
+                    <h3 className="text-sm font-semibold text-slate-900">Assessment Performance</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">Submission trends and score distribution over the last 7 days</p>
                 </div>
                 {analytics?.summary && (
-                    <div className="hidden sm:flex items-center gap-4">
+                    <div className="hidden sm:flex items-center gap-5">
                         <div className="text-right">
-                            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Pass Rate</p>
-                            <p className="text-lg font-bold text-emerald-600">{analytics.summary.passRate}%</p>
+                            <p className="text-[11px] font-medium text-slate-500">Pass Rate</p>
+                            <p className="text-base font-semibold text-slate-900 tabular-nums">{analytics.summary.passRate}%</p>
                         </div>
-                        <div className="w-px h-8 bg-slate-100" />
+                        <div className="w-px h-7 bg-slate-200" />
                         <div className="text-right">
-                            <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Avg Score</p>
-                            <p className="text-lg font-bold text-[#5899B5]">{analytics.summary.avgScore}%</p>
+                            <p className="text-[11px] font-medium text-slate-500">Avg Score</p>
+                            <p className="text-base font-semibold text-slate-900 tabular-nums">{analytics.summary.avgScore}%</p>
                         </div>
                     </div>
                 )}
             </div>
 
             {analyticsLoading ? (
-                <div className="h-64 flex items-center justify-center">
-                    <Loader2 size={24} className="animate-spin text-slate-300" />
+                <div className="h-56 flex items-center justify-center">
+                    <Loader2 size={22} className="animate-spin text-slate-300" />
                 </div>
             ) : !analytics || !analytics.timeline || analytics.timeline.every(t => t.attempts === 0) ? (
-                <div className="h-64 flex items-center justify-center bg-slate-50 rounded-lg border-2 border-dashed border-slate-100">
+                <div className="h-52 flex items-center justify-center bg-slate-50/70 rounded-lg border border-dashed border-slate-200">
                     <div className="text-center">
-                        <TrendingUp size={40} className="text-slate-200 mx-auto mb-3" />
-                        <p className="text-sm font-medium text-slate-400">No assessment data available yet</p>
-                        <p className="text-xs text-slate-300 mt-1">Charts will appear once students complete exams</p>
+                        <p className="text-sm font-medium text-slate-500">No assessment submissions in the last 7 days</p>
+                        <p className="text-xs text-slate-400 mt-1">Submission charts populate automatically as students complete exams.</p>
                     </div>
                 </div>
             ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
                     {/* Timeline Chart */}
-                    <div className="lg:col-span-3 h-64">
+                    <div className="lg:col-span-3 h-60">
                         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
                             <AreaChart data={analytics.timeline}>
                                 <defs>
                                     <linearGradient id="dashGrad" x1="0" y1="0" x2="0" y2="1">
-                                        <stop offset="5%" stopColor="#5899B5" stopOpacity={0.12} />
+                                        <stop offset="5%" stopColor="#5899B5" stopOpacity={0.14} />
                                         <stop offset="95%" stopColor="#5899B5" stopOpacity={0} />
                                     </linearGradient>
                                 </defs>
                                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 600, fill: '#94a3b8' }} dy={8} />
-                                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 600, fill: '#94a3b8' }} />
+                                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} dy={8} />
+                                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#64748b' }} />
                                 <Tooltip content={<CustomTooltip />} />
-                                <Area type="monotone" dataKey="attempts" name="Submissions" stroke="#5899B5" strokeWidth={2.5} fillOpacity={1} fill="url(#dashGrad)" />
+                                <Area type="monotone" dataKey="attempts" name="Submissions" stroke="#5899B5" strokeWidth={2} fillOpacity={1} fill="url(#dashGrad)" />
                             </AreaChart>
                         </ResponsiveContainer>
                     </div>
 
                     {/* Score Distribution */}
-                    <div className="lg:col-span-2 h-64">
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Score Distribution</p>
+                    <div className="lg:col-span-2 h-60">
+                        <p className="text-xs font-medium text-slate-500 mb-3">Score Distribution</p>
                         <ResponsiveContainer width="100%" height="90%" minWidth={0}>
                             <BarChart data={analytics.distribution} layout="vertical">
                                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
                                 <XAxis type="number" hide />
-                                <YAxis dataKey="range" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 10, fontWeight: 700, fill: '#475569' }} width={55} />
+                                <YAxis dataKey="range" type="category" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#475569' }} width={55} />
                                 <Tooltip content={<CustomTooltip />} />
-                                <Bar dataKey="count" name="Students" fill="#6366f1" radius={[0, 4, 4, 0]} barSize={16} />
+                                <Bar dataKey="count" name="Students" fill="#5899B5" radius={[0, 3, 3, 0]} barSize={14} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -558,42 +506,36 @@ const Dashboard = () => {
                                 ) : (
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                         {assignedCollegesList.map((c) => (
-                                            <motion.div
+                                            <div
                                                 key={c._id}
-                                                whileHover={{ y: -4, scale: 1.01 }}
                                                 onClick={() => handleCollegeSelect(c)}
-                                                className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-5 hover:border-[#5899B5]/30 transition-all duration-300 cursor-pointer text-center relative overflow-hidden group shadow-sm hover:shadow-md"
+                                                className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between gap-4 hover:border-[#5899B5] hover:bg-slate-50/40 transition-colors cursor-pointer group"
                                             >
-                                                <div className="absolute top-0 left-0 right-0 h-1 bg-[#5899B5]/5 group-hover:bg-[#5899B5] transition-all" />
-
-                                                <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center overflow-hidden mx-auto transition-transform duration-300 group-hover:scale-105 shadow-inner">
-                                                    {c.logoUrl ? (
-                                                        <img src={c.logoUrl} alt={`${c.name} logo`} className="w-full h-full object-contain p-1.5" />
-                                                    ) : (
-                                                        <div className="w-full h-full bg-gradient-to-br from-blue-50 to-indigo-50 text-[#5899B5] flex items-center justify-center font-extrabold text-lg uppercase">
-                                                            {c.name.charAt(0)}
-                                                        </div>
-                                                    )}
+                                                <div className="flex items-center gap-3.5">
+                                                    <div className="w-11 h-11 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                                                        {c.logoUrl ? (
+                                                            <img src={c.logoUrl} alt={`${c.name} logo`} className="w-full h-full object-contain p-1" />
+                                                        ) : (
+                                                            <span className="text-slate-700 font-bold text-base uppercase">
+                                                                {c.name.charAt(0)}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <span className="text-[11px] font-mono font-medium text-slate-500">
+                                                            {c.code}
+                                                        </span>
+                                                        <h4 className="text-sm font-semibold text-slate-900 truncate group-hover:text-[#3D7690]">
+                                                            {c.name}
+                                                        </h4>
+                                                    </div>
                                                 </div>
 
-                                                <div className="space-y-1">
-                                                    <span className="text-[9px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                                                        {c.code}
-                                                    </span>
-                                                    <h4 className="text-sm font-bold text-slate-800 line-clamp-1 group-hover:text-[#5899B5] transition-colors">
-                                                        {c.name}
-                                                    </h4>
-                                                    {c.contactEmail && (
-                                                        <p className="text-[10px] text-slate-400 truncate">
-                                                            {c.contactEmail}
-                                                        </p>
-                                                    )}
+                                                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-[#3D7690]">
+                                                    <span>Open workspace</span>
+                                                    <ChevronRight size={14} />
                                                 </div>
-
-                                                <button className="w-full py-2 bg-slate-50 group-hover:bg-[#5899B5] text-slate-600 group-hover:text-white text-xs font-bold rounded-lg transition-all duration-300 border border-slate-150 group-hover:border-[#5899B5]">
-                                                    Open Dashboard
-                                                </button>
-                                            </motion.div>
+                                            </div>
                                         ))}
                                     </div>
                                 )}
@@ -606,31 +548,42 @@ const Dashboard = () => {
 
         // Otherwise, render general Platform Dashboard for global admins
         const visibleCards = statCards.filter(card => !card.roles || card.roles.includes(user?.role));
-        const gridColsClass = visibleCards.length === 5 
-            ? 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5' 
-            : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
+        const gridColsClass = visibleCards.length === 4
+            ? 'grid-cols-2 lg:grid-cols-4'
+            : 'grid-cols-1 sm:grid-cols-3';
 
         return (
-            <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
-                        <h1 className="text-2xl font-bold text-slate-900">
-                            Platform Dashboard
+                        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                            Platform Overview
                         </h1>
-                        <p className="text-sm text-slate-500 mt-1">Overview of the entire platform</p>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            Institutional summary, active trainers, and recent system activity
+                        </p>
                     </div>
                     <button
                         onClick={() => handleExport('overall', null, 'Overall_Platform')}
                         title="Exports all student attempt data across every college, course and exam as a multi-sheet Excel file"
-                        className="flex items-center gap-2 px-5 py-2.5 bg-[#5899B5] text-white text-sm font-semibold rounded-lg hover:bg-[#3D7690] transition-colors shadow-sm active:scale-95 cursor-pointer"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                     >
-                        <Download size={16} /> Export Master Report
+                        <Download size={14} className="text-slate-500" /> Export Master Report
                     </button>
                 </div>
 
-                {/* Stats */}
-                <div className={`grid ${gridColsClass} gap-6`}>
-                    {visibleCards.map((card, i) => <StatCard key={i} {...card} loading={loading} />)}
+                {/* Unified KPI Bar */}
+                <div className={`bg-white rounded-xl border border-slate-200 grid ${gridColsClass} divide-y sm:divide-y-0 sm:divide-x divide-slate-100 overflow-hidden`}>
+                    {visibleCards.map((card, i) => (
+                        <MetricCell
+                            key={i}
+                            label={card.label}
+                            value={card.value}
+                            icon={card.icon}
+                            loading={loading}
+                            onClick={card.path ? () => navigate(card.path) : undefined}
+                        />
+                    ))}
                 </div>
 
                 {/* GitHub-Style Daily Time & Activity Graph */}
@@ -640,34 +593,8 @@ const Dashboard = () => {
                     auditLogs={recentLogs}
                 />
 
-                {/* Recent Activity + Quick Actions */}
+                {/* Active Trainers + Recent Activity */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    {/* Quick Actions */}
-                    <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div onClick={() => navigate('/admin/colleges')} className="bg-white p-8 rounded-3xl border border-slate-200/80 hover:shadow-md hover:border-blue-200 transition-all cursor-pointer group flex flex-col justify-between shadow-sm">
-                            <div>
-                                <div className="w-14 h-14 bg-blue-50 text-[#5899B5] rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                                    <Building2 size={28} />
-                                </div>
-                                <h3 className="text-lg font-bold text-slate-900 mb-2">Manage Colleges</h3>
-                                <p className="text-sm text-slate-500 mb-4">Add, edit, or remove institutional profiles from the system.</p>
-                            </div>
-                            <span className="text-sm text-[#5899B5] font-semibold flex items-center gap-1">Open <ChevronRight size={16} /></span>
-                        </div>
-
-                        <div onClick={() => navigate('/admin/trainers')} className="bg-white p-8 rounded-3xl border border-slate-200/80 hover:shadow-md hover:border-purple-200 transition-all cursor-pointer group flex flex-col justify-between shadow-sm">
-                            <div>
-                                <div className="w-14 h-14 bg-purple-50 text-purple-600 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                                    <UserPlus size={28} />
-                                </div>
-                                <h3 className="text-lg font-bold text-slate-900 mb-2">Manage Trainers</h3>
-                                <p className="text-sm text-slate-500 mb-4">Onboard new trainers and manage credentials for assessments.</p>
-                            </div>
-                            <span className="text-sm text-purple-600 font-semibold flex items-center gap-1">Open <ChevronRight size={16} /></span>
-                        </div>
-                    </div>
-
-                    {/* Recent Activity (real audit logs) & Active Trainers */}
                     <ActiveTrainersPanel />
                     <div className="lg:col-span-2">
                         <RecentActivityPanel />
@@ -700,154 +627,134 @@ const Dashboard = () => {
     };
 
     const passRateValue = analytics?.summary?.passRate || 0;
-    const avgScoreValue = analytics?.summary?.avgScore || 0;
 
-    const collegeStatCards = [
-        { label: 'Mapped Courses', value: stats.courses, icon: BookOpen, color: 'indigo', path: `/college/${selectedCollegeId}/admin/courses` },
-        { label: 'Active Trainers', value: stats.trainers || 0, icon: UserPlus, color: 'purple', path: `/college/${selectedCollegeId}/admin/trainers` },
-        { label: 'Total Batches', value: stats.batches || 0, icon: Layers, color: 'orange', path: `/college/${selectedCollegeId}/admin/batches` },
-        { label: 'Enrolled Students', value: stats.students || 0, icon: Users, color: 'blue' },
-        { label: 'Submissions', value: stats.attempts || 0, icon: GraduationCap, color: 'indigo', path: `/college/${selectedCollegeId}/admin/allotments` },
-        { label: 'Pass Rate', value: `${passRateValue}%`, icon: TrendingUp, color: 'emerald' },
+    const collegeMetrics = [
+        { label: 'Mapped Courses', value: stats.courses, icon: BookOpen, path: `/college/${selectedCollegeId}/admin/courses` },
+        { label: 'Active Trainers', value: stats.trainers || 0, icon: UserPlus, path: `/college/${selectedCollegeId}/admin/trainers` },
+        { label: 'Batches', value: stats.batches || 0, icon: Layers, path: `/college/${selectedCollegeId}/admin/batches` },
+        { label: 'Enrolled Students', value: stats.students || 0, icon: Users, path: `/college/${selectedCollegeId}/admin/batches` },
+        { label: 'Submissions', value: stats.attempts || 0, icon: GraduationCap, path: `/college/${selectedCollegeId}/admin/allotments` },
+        { label: 'Pass Rate', value: `${passRateValue}%`, icon: TrendingUp, path: `/college/${selectedCollegeId}/analytics` },
     ];
 
-    const quickActions = [
-        { title: 'College ERP Hub', desc: 'Map curricula, assign course trainers, manage cohorts & student registry.', icon: Building2, color: 'blue', path: `/college/${selectedCollegeId}/overview` },
-        { title: 'Manage Courses', desc: 'Map, view, and organize curricula delivered at this college.', icon: BookOpen, color: 'indigo', path: `/college/${selectedCollegeId}/admin/courses` },
-        { title: 'Batches & Students', desc: 'Organize student cohorts by department, course, and import rosters.', icon: Layers, color: 'orange', path: `/college/${selectedCollegeId}/admin/batches` },
-        { title: 'Manage Exams', desc: 'Create, publish, and track college assessment performance.', icon: FileText, color: 'emerald', path: `/college/${selectedCollegeId}/admin/exams` },
-        { title: 'Question Bank', desc: 'Browse and add course questions categorized by difficulty & Bloom\'s level.', icon: Database, color: 'indigo', path: `/college/${selectedCollegeId}/admin/question-bank` },
-        { title: 'Allotments & Live Keys', desc: 'Inspect trainer exam keys and launch live proctoring rooms.', icon: Send, color: 'blue', path: `/college/${selectedCollegeId}/admin/allotments` },
-        { title: 'Manage Trainers', desc: 'Assign facilitators, update classroom locations, and review profiles.', icon: UserPlus, color: 'purple', path: `/college/${selectedCollegeId}/admin/trainers` },
-        { title: 'Study Materials', desc: 'Publish in-site study notes, code labs, PDFs, and slides for batches.', icon: FileSpreadsheet, color: 'emerald', path: `/college/${selectedCollegeId}/admin/study-materials` },
-        { title: 'Attendance Register', desc: 'Inspect day-wise batch attendance matrices and student logs.', icon: CalendarCheck, color: 'orange', path: `/college/${selectedCollegeId}/admin/attendance` },
-        { title: 'Training Logs', desc: 'Audit trainer daily session progress, topics covered, and time slots.', icon: Book, color: 'purple', path: `/college/${selectedCollegeId}/admin/logs` },
-        { title: 'Campus Placements', desc: 'Post job drives, configure eligibility rules, and shortlist applicants.', icon: Briefcase, color: 'blue', path: `/college/${selectedCollegeId}/placement/dashboard` },
-        { title: 'Leaderboard & Analytics', desc: 'Review top performers, score trends, and export Excel reports.', icon: Trophy, color: 'emerald', path: `/college/${selectedCollegeId}/admin/leaderboard` },
+    const workspaceSections = [
+        {
+            heading: 'Academics & People',
+            items: [
+                { title: 'College ERP Hub', subtitle: 'Overview of mapped courses, batches & roster', icon: Building2, path: `/college/${selectedCollegeId}/overview` },
+                { title: 'Courses', subtitle: 'Curriculum mapping and module setup', icon: BookOpen, path: `/college/${selectedCollegeId}/admin/courses` },
+                { title: 'Batches & Students', subtitle: 'Cohorts, student rosters & Excel import', icon: Layers, path: `/college/${selectedCollegeId}/admin/batches` },
+                { title: 'Trainers', subtitle: 'Facilitators, exam access & activity logs', icon: UserPlus, path: `/college/${selectedCollegeId}/admin/trainers` },
+            ]
+        },
+        {
+            heading: 'Assessments & Proctoring',
+            items: [
+                { title: 'Exams', subtitle: 'Create, schedule & publish exams', icon: FileText, path: `/college/${selectedCollegeId}/admin/exams` },
+                { title: 'Practice Exams', subtitle: 'Categories, series & chapter-wise drills', icon: ClipboardCheck, path: `/college/${selectedCollegeId}/admin/practice-exams` },
+                { title: 'Question Bank', subtitle: 'Course-wise named banks & modules', icon: Database, path: `/college/${selectedCollegeId}/admin/question-bank` },
+                { title: 'Allotments & Live Keys', subtitle: 'Active exam keys & live waiting rooms', icon: Send, path: `/college/${selectedCollegeId}/admin/allotments` },
+            ]
+        },
+        {
+            heading: 'Operations & Reporting',
+            items: [
+                { title: 'Study Materials', subtitle: 'Notes, PDFs & reference resources', icon: FileSpreadsheet, path: `/college/${selectedCollegeId}/admin/study-materials` },
+                { title: 'Attendance Register', subtitle: 'Day-wise batch attendance logs', icon: CalendarCheck, path: `/college/${selectedCollegeId}/admin/attendance` },
+                { title: 'Training Logs', subtitle: 'Daily session progress & topics covered', icon: Book, path: `/college/${selectedCollegeId}/admin/logs` },
+                { title: 'Campus Placements', subtitle: 'Job drives, eligibility & applicants', icon: Briefcase, path: `/college/${selectedCollegeId}/placement/dashboard` },
+                { title: 'Leaderboard & Analytics', subtitle: 'Rankings, score trends & Excel exports', icon: Trophy, path: `/college/${selectedCollegeId}/admin/leaderboard` },
+            ]
+        }
     ];
-
-    const colorMap = {
-        indigo: { bg: 'bg-indigo-50', text: 'text-indigo-600', border: 'border-indigo-100', hoverBorder: 'hover:border-indigo-200' },
-        purple: { bg: 'bg-purple-50', text: 'text-purple-600', border: 'border-purple-100', hoverBorder: 'hover:border-purple-200' },
-        emerald: { bg: 'bg-emerald-50', text: 'text-emerald-600', border: 'border-emerald-100', hoverBorder: 'hover:border-emerald-200' },
-        orange: { bg: 'bg-orange-50', text: 'text-orange-600', border: 'border-orange-100', hoverBorder: 'hover:border-orange-200' },
-        blue: { bg: 'bg-blue-50', text: 'text-blue-600', border: 'border-blue-100', hoverBorder: 'hover:border-blue-200' },
-    };
 
     const currentDate = new Date().toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    const isReadOnly = ['regional_manager', 'asst_rm'].includes(user?.role);
 
     return (
-        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            {/* ── Hero Header ── */}
-            <div className="bg-white rounded-3xl border border-slate-200 p-6 md:p-8 shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                    <div className="flex items-center gap-5">
-                        {(() => {
-                            const isReadOnly = ['regional_manager', 'asst_rm'].includes(user?.role);
-
-                            return (
-                                <div
-                                    onClick={isReadOnly ? undefined : () => logoInputRef.current?.click()}
-                                    className={`relative group w-16 h-16 md:w-20 md:h-20 rounded-2xl border-2 border-slate-100 flex items-center justify-center overflow-hidden ${isReadOnly ? 'cursor-default' : 'cursor-pointer'} bg-slate-50 shadow-inner flex-shrink-0 transition-all ${!isReadOnly ? 'hover:border-[#5899B5]/30' : ''}`}
-                                    title={isReadOnly ? undefined : "Click to upload or change college logo"}
-                                >
-                                    {collegeData?.logoUrl ? (
-                                        <img src={collegeData.logoUrl} alt={`${selectedCollegeName} logo`} className="w-full h-full object-contain p-1" />
-                                    ) : (
-                                        <div className="w-full h-full bg-gradient-to-br from-blue-50 to-indigo-100 text-[#5899B5] flex items-center justify-center font-extrabold text-2xl uppercase">
-                                            {(selectedCollegeName || 'C').charAt(0)}
-                                        </div>
-                                    )}
-                                    {!isReadOnly && (
-                                        <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px] flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 rounded-2xl">
-                                            {uploadingLogo ? (
-                                                <Loader2 size={18} className="text-white animate-spin" />
-                                            ) : (
-                                                <>
-                                                    <Upload size={16} className="text-white" />
-                                                    <span className="text-[9px] text-white font-bold mt-0.5 tracking-wide">UPLOAD</span>
-                                                </>
-                                            )}
-                                        </div>
-                                    )}
-                                </div>
-                            );
-                        })()}
-                        <input type="file" ref={logoInputRef} onChange={handleLogoUpload} accept="image/*" className="hidden" />
-
-                        <div>
-                            <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                                <span className="px-3 py-1 bg-[#5899B5]/10 text-[#5899B5] text-[10px] font-bold rounded-full uppercase tracking-wider">
-                                    {collegeData?.code || selectedCollegeName}
-                                </span>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 text-emerald-600 text-[10px] font-bold rounded-full border border-emerald-100">
-                                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                    Active Partner
-                                </span>
-                            </div>
-                            <h1 className="text-2xl md:text-3xl font-extrabold text-slate-900 tracking-tight">
-                                {selectedCollegeName || 'College'} <span className="text-[#5899B5]">Dashboard</span>
-                            </h1>
-                            <p className="text-sm text-slate-400 mt-1 flex items-center gap-1.5">
-                                <Clock size={12} /> {currentDate}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-3 items-center shrink-0">
-                        {user && ['regional_manager', 'asst_rm'].includes(user.role) && (
-                            <button
-                                onClick={() => {
-                                    clearSelectedCollege();
-                                    navigate('/dashboard');
-                                }}
-                                className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-sm transition-all active:scale-95 cursor-pointer shrink-0"
-                            >
-                                <ArrowLeftRight size={14} /> Switch College
-                            </button>
+        <div className="space-y-6">
+            {/* ── Clean Institutional Header ── */}
+            <div className="bg-white rounded-xl border border-slate-200 px-6 py-5 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div className="flex items-center gap-4 min-w-0">
+                    <div
+                        onClick={isReadOnly ? undefined : () => logoInputRef.current?.click()}
+                        className={`relative group w-14 h-14 rounded-lg border border-slate-200 flex items-center justify-center overflow-hidden bg-slate-50 flex-shrink-0 ${isReadOnly ? 'cursor-default' : 'cursor-pointer hover:border-slate-300'}`}
+                        title={isReadOnly ? undefined : 'Click to update college logo'}
+                    >
+                        {collegeData?.logoUrl ? (
+                            <img src={collegeData.logoUrl} alt={`${selectedCollegeName} logo`} className="w-full h-full object-contain p-1" />
+                        ) : (
+                            <span className="text-slate-700 font-bold text-xl uppercase">
+                                {(selectedCollegeName || 'C').charAt(0)}
+                            </span>
                         )}
-                        <button
-                            onClick={() => handleExport('college_profile', selectedCollegeId, collegeData?.code || 'College')}
-                            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer shrink-0"
-                        >
-                            <Download size={14} /> Export College Profile
-                        </button>
+                        {!isReadOnly && (
+                            <div className="absolute inset-0 bg-slate-900/50 flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                {uploadingLogo ? (
+                                    <Loader2 size={15} className="text-white animate-spin" />
+                                ) : (
+                                    <Upload size={14} className="text-white" />
+                                )}
+                            </div>
+                        )}
                     </div>
+                    <input type="file" ref={logoInputRef} onChange={handleLogoUpload} accept="image/*" className="hidden" />
+
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
+                                {selectedCollegeName || 'College Workspace'}
+                            </h1>
+                            {collegeData?.code && (
+                                <span className="px-2 py-0.5 bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-mono font-semibold rounded">
+                                    {collegeData.code}
+                                </span>
+                            )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1 flex flex-wrap items-center gap-2">
+                            <span className="text-emerald-700 font-medium">Active Partner</span>
+                            <span className="text-slate-300">·</span>
+                            <span>{currentDate}</span>
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2.5 items-center shrink-0">
+                    {user && ['regional_manager', 'asst_rm'].includes(user.role) && (
+                        <button
+                            onClick={() => {
+                                clearSelectedCollege();
+                                navigate('/dashboard');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                        >
+                            <ArrowLeftRight size={14} className="text-slate-500" /> Switch College
+                        </button>
+                    )}
+                    <button
+                        onClick={() => handleExport('college_profile', selectedCollegeId, collegeData?.code || 'College')}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
+                    >
+                        <Download size={14} className="text-slate-500" /> Export College Profile
+                    </button>
                 </div>
             </div>
 
-            {/* ── Statistics Grid (6 cards) ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-                {collegeStatCards.map((card, i) => {
-                    const cm = colorMap[card.color] || colorMap.blue;
-                    return (
-                        <motion.div
-                            key={i}
-                            whileHover={card.path ? { y: -3, scale: 1.01 } : { y: -2 }}
-                            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                            onClick={card.path ? () => navigate(card.path) : undefined}
-                            className={`bg-white p-5 rounded-2xl border border-slate-100 ${cm.hoverBorder} hover:shadow-md hover:shadow-slate-100/40 transition-all flex flex-col gap-3 ${card.path ? 'cursor-pointer' : ''}`}
-                        >
-                            <div className={`w-10 h-10 rounded-xl ${cm.bg} ${cm.text} flex items-center justify-center flex-shrink-0`}>
-                                <card.icon size={18} />
-                            </div>
-                            <div>
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                                    {card.label}
-                                </p>
-                                {loading || (card.label === 'Pass Rate' && analyticsLoading) ? (
-                                    <div className="h-7 w-16 bg-slate-100 animate-pulse rounded-md mt-1" />
-                                ) : (
-                                    <h3 className="text-2xl font-bold tracking-tight text-slate-900 leading-none mt-1">
-                                        {card.value}
-                                    </h3>
-                                )}
-                            </div>
-                        </motion.div>
-                    );
-                })}
+            {/* ── Unified Key Metrics Strip ── */}
+            <div className="bg-white rounded-xl border border-slate-200 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 overflow-hidden">
+                {collegeMetrics.map((m, i) => (
+                    <MetricCell
+                        key={i}
+                        label={m.label}
+                        value={m.value}
+                        icon={m.icon}
+                        loading={loading || (m.label === 'Pass Rate' && analyticsLoading)}
+                        onClick={m.path ? () => navigate(m.path) : undefined}
+                    />
+                ))}
             </div>
 
-            {/* ── Performance Overview (Full Width) ── */}
+            {/* ── Performance Overview ── */}
             <PerformancePanel />
 
             {/* ── GitHub-Style Daily Time & Activity Graph ── */}
@@ -859,24 +766,20 @@ const Dashboard = () => {
 
             {/* ── Active Trainers + Recent Activity ── */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                {/* Active Trainers Panel */}
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 flex flex-col shadow-[0_8px_30px_rgb(0,0,0,0.02)]">
-                    <div className="flex items-center justify-between mb-4">
-                        <div className="flex items-center gap-2">
-                            <UserPlus size={18} className="text-[#5899B5]" />
-                            <h3 className="text-lg font-bold text-slate-900">Active Trainers</h3>
-                        </div>
-                        <button onClick={() => navigate(`/college/${selectedCollegeId}/admin/trainers`)} className="text-xs font-semibold text-[#5899B5] hover:underline flex items-center gap-1">
-                            Manage <ChevronRight size={14} />
+                <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col">
+                    <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-slate-100">
+                        <h3 className="text-sm font-semibold text-slate-900">Active Trainers</h3>
+                        <button onClick={() => navigate(`/college/${selectedCollegeId}/admin/trainers`)} className="text-xs font-medium text-[#3D7690] hover:underline flex items-center gap-0.5 cursor-pointer">
+                            Manage <ChevronRight size={13} />
                         </button>
                     </div>
 
-                    <div className="space-y-2.5 flex-1 overflow-y-auto pr-1 max-h-72">
+                    <div className="divide-y divide-slate-100 flex-1 overflow-y-auto max-h-72">
                         {loading ? (
                             Array.from({ length: 3 }).map((_, i) => (
-                                <div key={i} className="flex gap-3 p-3 rounded-xl border border-slate-100">
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 animate-pulse flex-shrink-0" />
-                                    <div className="flex-1 space-y-2 py-1">
+                                <div key={i} className="flex gap-3 py-3">
+                                    <div className="w-8 h-8 rounded-lg bg-slate-100 animate-pulse flex-shrink-0" />
+                                    <div className="flex-1 space-y-2 py-0.5">
                                         <div className="h-3.5 bg-slate-100 animate-pulse rounded w-3/4" />
                                         <div className="h-3 bg-slate-50 animate-pulse rounded w-1/2" />
                                     </div>
@@ -884,61 +787,66 @@ const Dashboard = () => {
                             ))
                         ) : !stats.activeTrainers || stats.activeTrainers.length === 0 ? (
                             <div className="py-8 text-center text-slate-400">
-                                <UserPlus size={24} className="mx-auto text-slate-200 mb-2" />
-                                <p className="text-sm">No trainers assigned yet</p>
+                                <p className="text-xs">No trainers assigned yet</p>
                             </div>
                         ) : (
                             stats.activeTrainers.map((trainer) => (
-                                <div key={trainer.id} className="relative group flex items-center gap-3 p-3 rounded-xl border border-slate-100 hover:border-[#5899B5]/20 hover:bg-blue-50/30 transition-all cursor-default">
-                                    <div className="w-10 h-10 rounded-xl bg-indigo-50 text-[#5899B5] flex items-center justify-center font-bold text-sm">
+                                <div key={trainer.id} className="flex items-center gap-3 py-2.5">
+                                    <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center font-semibold text-xs shrink-0">
                                         {trainer.initials}
                                     </div>
                                     <div className="flex-1 min-w-0">
-                                        <h4 className="text-sm font-bold text-slate-900 truncate">{trainer.name}</h4>
+                                        <h4 className="text-sm font-medium text-slate-900 truncate">{trainer.name}</h4>
                                         <p className="text-xs text-slate-500 truncate">{trainer.collegeName}</p>
                                     </div>
-                                    <div className="text-right">
-                                        <div className="text-xs font-semibold text-[#5899B5] bg-blue-50 px-2.5 py-1 rounded-lg">
-                                            {trainer.testsDone} tests
-                                        </div>
-                                    </div>
+                                    <span className="text-xs font-medium text-slate-600 tabular-nums shrink-0">
+                                        {trainer.testsDone} tests
+                                    </span>
                                 </div>
                             ))
                         )}
                     </div>
                 </div>
 
-                {/* Recent Activity (full 2 cols) */}
                 <div className="lg:col-span-2">
                     <RecentActivityPanel />
                 </div>
             </div>
 
-            {/* ── Quick Navigation Cards ── */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {quickActions.map((action, i) => {
-                    const cm = colorMap[action.color] || colorMap.blue;
-                    return (
-                        <motion.div
-                            key={i}
-                            whileHover={{ y: -4, scale: 1.01 }}
-                            transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-                            onClick={() => navigate(action.path)}
-                            className={`bg-white p-6 rounded-2xl border border-slate-200/80 hover:shadow-lg ${cm.hoverBorder} transition-all cursor-pointer group flex flex-col justify-between shadow-sm min-h-[180px]`}
-                        >
-                            <div>
-                                <div className={`w-12 h-12 ${cm.bg} ${cm.text} rounded-2xl flex items-center justify-center mb-4 group-hover:scale-105 transition-transform`}>
-                                    <action.icon size={24} />
-                                </div>
-                                <h3 className="text-base font-bold text-slate-900 mb-1.5">{action.title}</h3>
-                                <p className="text-xs text-slate-500 leading-relaxed">{action.desc}</p>
-                            </div>
-                            <span className={`text-xs ${cm.text} font-bold flex items-center gap-1 mt-4`}>
-                                Open <ChevronRight size={14} />
-                            </span>
-                        </motion.div>
-                    );
-                })}
+            {/* ── Structured Workspace Directory (Grouped ERP Modules) ── */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {workspaceSections.map((group) => (
+                    <div key={group.heading} className="bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col">
+                        <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100">
+                            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                                {group.heading}
+                            </h3>
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                            {group.items.map((item) => (
+                                <button
+                                    key={item.path}
+                                    type="button"
+                                    onClick={() => navigate(item.path)}
+                                    className="w-full px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer group"
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <item.icon size={16} className="text-slate-400 group-hover:text-[#3D7690] transition-colors shrink-0" />
+                                        <div className="min-w-0">
+                                            <div className="text-sm font-medium text-slate-800 group-hover:text-slate-950 truncate">
+                                                {item.title}
+                                            </div>
+                                            <div className="text-xs text-slate-500 truncate mt-0.5">
+                                                {item.subtitle}
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <ChevronRight size={15} className="text-slate-300 group-hover:text-slate-600 shrink-0 transition-colors" />
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ))}
             </div>
         </div>
     );

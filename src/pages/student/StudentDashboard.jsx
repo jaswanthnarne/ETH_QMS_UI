@@ -42,6 +42,7 @@ import StudentScoreTrendChart from '../../components/student/StudentScoreTrendCh
 import StudentLearningMasteryGraphs from '../../components/student/StudentLearningMasteryGraphs';
 import ActivityHeatmapGraph from '../../components/common/ActivityHeatmapGraph';
 import useStudentAuthStore from '../../store/studentAuthStore';
+import useFeatureControlStore from '../../store/featureControlStore';
 import { triggerSessionReplacedEvent } from '../../components/common/SessionEnforcementGuard';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -940,8 +941,25 @@ const StudentDashboard = () => {
         student, token, updateProfile, uploadResume, changePassword, refreshStudentProfile,
         todos, getTodos, addTodo, updateTodo, deleteTodo, updateExternalHandles
     } = useStudentAuthStore();
+    const { features: featureFlags, loaded: featureFlagsLoaded } = useFeatureControlStore();
     const navigate = useNavigate();
     const location = useLocation();
+
+    const TAB_TO_FEATURE_KEY = {
+        'meta-batch': 'meta_batch',
+        'enter-exam': 'exams',
+        'practice-exams': 'practice_exams',
+        'company-arena': 'code2career',
+        placement: 'placements',
+        attendance: 'attendance',
+        todo: 'todo',
+        'study-material': 'study_material',
+        bytebase: 'bytebase',
+        algoplay: 'algoplay',
+        blogs: 'blogs',
+        games: 'brain_games',
+        'type-speed': 'type_speed'
+    };
 
     // Active Dashboard Tab
     const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard', 'profile', 'attendance', 'todo', 'security'
@@ -981,6 +999,15 @@ const StudentDashboard = () => {
             setActiveTab('dashboard');
         }
     }, [location.search]);
+
+    useEffect(() => {
+        if (!featureFlagsLoaded) return;
+        const requiredKey = TAB_TO_FEATURE_KEY[activeTab];
+        if (requiredKey && featureFlags?.[requiredKey] === false) {
+            setActiveTab('dashboard');
+            navigate('/student/dashboard?tab=dashboard', { replace: true });
+        }
+    }, [activeTab, featureFlags, featureFlagsLoaded, navigate]);
 
     const switchTab = (tabName, subTab = null) => {
         if (tabName === 'exam-history') {

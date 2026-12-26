@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Users, Plus, Search, Phone, Edit2, Trash2, X, Loader2, School, Download, BookOpen, Check, Eye, KeyRound, FileText, AlertTriangle, XCircle } from 'lucide-react';
+import { Users, Plus, Search, Phone, Edit2, Trash2, X, Loader2, School, Download, BookOpen, Check, Eye, KeyRound, FileText, AlertTriangle, XCircle, Activity, ShieldCheck } from 'lucide-react';
 import axios from 'axios';
 import { useLocation } from 'react-router-dom';
 import ExcelJS from 'exceljs';
@@ -7,12 +7,14 @@ import useAuthStore from '../../store/authStore';
 import useCollegeStore from '../../store/collegeStore';
 import useSocketUpdate from '../../hooks/useSocketUpdate';
 import { ConfirmModal } from '../../components/Modals';
+import UserActivityTab from '../../components/common/UserActivityTab';
 
 // ─── Modal ────────────────────────────────────────────────────────────────────
 const TrainerModal = ({ trainer, isOpen, onClose, onSave, colleges, courses, selectedCollegeId }) => {
     const [formData, setFormData] = useState({
         firstName: '', lastName: '', phone: '', password: '', employeeId: '',
-        collegeId: '', assignedColleges: [], assignedCourses: [], courseLocations: {}, program: 'EWDP'
+        collegeId: '', assignedColleges: [], assignedCourses: [], courseLocations: {}, program: 'EWDP',
+        canManageExams: false
     });
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState(null);
@@ -37,7 +39,8 @@ const TrainerModal = ({ trainer, isOpen, onClose, onSave, colleges, courses, sel
                 assignedColleges: trainer.assignedColleges?.map(c => c._id || c) || [],
                 assignedCourses: trainer.assignedCourses?.map(c => c._id || c) || [],
                 courseLocations: initialCourseLocations,
-                program: trainer.program || 'EWDP'
+                program: trainer.program || 'EWDP',
+                canManageExams: Boolean(trainer.canManageExams)
             });
         } else {
             setFormData({
@@ -45,7 +48,8 @@ const TrainerModal = ({ trainer, isOpen, onClose, onSave, colleges, courses, sel
                 collegeId: selectedCollegeId || '',
                 assignedColleges: [], assignedCourses: [],
                 courseLocations: {},
-                program: 'EWDP'
+                program: 'EWDP',
+                canManageExams: false
             });
         }
     }, [trainer, isOpen, selectedCollegeId]);
@@ -251,6 +255,32 @@ const TrainerModal = ({ trainer, isOpen, onClose, onSave, colleges, courses, sel
                                 )}
                             </div>
                         )}
+
+                        {/* Exam & Question Bank Permission Control */}
+                        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-4">
+                            <div className="flex items-start gap-3">
+                                <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 border ${formData.canManageExams ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-white text-slate-400 border-slate-200'}`}>
+                                    <ShieldCheck size={17} />
+                                </div>
+                                <div>
+                                    <p className="text-sm font-semibold text-slate-800">Allow Trainer to Manage Exams & Question Bank</p>
+                                    <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
+                                        Grants scoped access to create, edit, and publish exams, add Question Bank questions, and configure Practice Exams for their assigned college(s).
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={Boolean(formData.canManageExams)}
+                                onClick={() => setFormData((prev) => ({ ...prev, canManageExams: !prev.canManageExams }))}
+                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${formData.canManageExams ? 'bg-[#5899B5]' : 'bg-slate-300'}`}
+                            >
+                                <span
+                                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${formData.canManageExams ? 'translate-x-5' : 'translate-x-0'}`}
+                                />
+                            </button>
+                        </div>
                     </div>
 
                     <div className="pt-3 flex gap-3">
@@ -267,7 +297,7 @@ const TrainerModal = ({ trainer, isOpen, onClose, onSave, colleges, courses, sel
     );
 };
 // ─── Trainer Profile Modal ───────────────────────────────────────────────────
-const TrainerProfileModal = ({ trainer, isOpen, onClose, onEdit, onDelete, token, onRefresh, effectiveCollegeId, courses }) => {
+const TrainerProfileModal = ({ trainer, isOpen, onClose, onEdit, onDelete, onViewLogs, onToggleExamAccess, togglingExamAccessId, token, onRefresh, effectiveCollegeId, courses }) => {
     const { user } = useAuthStore();
     const isReadOnly = ['regional_manager', 'asst_rm', 'placement'].includes(user?.role);
     const [newPassword, setNewPassword] = useState('');
@@ -450,6 +480,27 @@ const TrainerProfileModal = ({ trainer, isOpen, onClose, onEdit, onDelete, token
                                 Active Account
                             </span>
                         </div>
+                        <div>
+                            <span className="text-[10px] text-slate-400 uppercase tracking-wider block">Exam & Bank Access</span>
+                            <div className="mt-1 flex items-center gap-2.5">
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${trainer.canManageExams ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${trainer.canManageExams ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                                    {trainer.canManageExams ? 'Allowed' : 'Restricted'}
+                                </span>
+                                {!isReadOnly && onToggleExamAccess && (
+                                    <button
+                                        type="button"
+                                        disabled={togglingExamAccessId === trainer._id}
+                                        onClick={() => onToggleExamAccess(trainer)}
+                                        className="text-xs font-semibold text-[#5899B5] hover:text-[#3D7690] hover:underline disabled:opacity-50 cursor-pointer"
+                                    >
+                                        {togglingExamAccessId === trainer._id
+                                            ? 'Updating...'
+                                            : trainer.canManageExams ? 'Revoke' : 'Allow'}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
                     </div>
 
                     {/* Assigned Colleges */}
@@ -621,6 +672,15 @@ const TrainerProfileModal = ({ trainer, isOpen, onClose, onEdit, onDelete, token
                         <div />
                     )}
                     <div className="flex gap-2">
+                        {onViewLogs && (
+                            <button
+                                type="button"
+                                onClick={() => onViewLogs(trainer)}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 border border-sky-200 bg-sky-50 text-[#3D7690] rounded-lg text-xs font-semibold hover:bg-sky-100 cursor-pointer"
+                            >
+                                <Activity size={13} /> View Activity Logs
+                            </button>
+                        )}
                         {!isReadOnly && (
                             <button
                                 onClick={() => onEdit(trainer)}
@@ -636,6 +696,68 @@ const TrainerProfileModal = ({ trainer, isOpen, onClose, onEdit, onDelete, token
                             Close
                         </button>
                     </div>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// ─── Trainer Activity & Audit Logs Modal ──────────────────────────────────────
+const TrainerLogsModal = ({ trainer, isOpen, onClose, token }) => {
+    if (!isOpen || !trainer) return null;
+
+    const fullName = `${trainer.firstName || ''} ${trainer.lastName || ''}`.trim() || trainer.phone || 'Trainer';
+
+    return (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6">
+            <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-sm" onClick={onClose} />
+            <div className="bg-white max-w-5xl w-full rounded-2xl shadow-2xl relative z-10 border border-slate-200 flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                <div className="px-6 py-5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-4 shrink-0">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="w-11 h-11 rounded-xl bg-sky-50 border border-sky-200 text-[#3D7690] flex items-center justify-center shrink-0">
+                            <Activity size={20} />
+                        </div>
+                        <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <h3 className="text-base font-bold text-slate-900 truncate">{fullName} — Activity Logs</h3>
+                                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${trainer.canManageExams ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                                    <ShieldCheck size={11} />
+                                    {trainer.canManageExams ? 'Exam Access Allowed' : 'Exam Access Restricted'}
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5 truncate">
+                                {[trainer.employeeId, trainer.phone, trainer.collegeId?.name].filter(Boolean).join(' · ') || 'Complete post-login audit trail, exam actions, Question Bank updates & training logs'}
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="p-2 hover:bg-slate-200/60 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="p-6 overflow-y-auto flex-1 bg-white">
+                    <UserActivityTab
+                        entityType="user"
+                        userId={trainer._id}
+                        token={token}
+                    />
+                </div>
+
+                <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 flex items-center justify-between shrink-0">
+                    <p className="text-xs text-slate-400">
+                        Tracks logins, exams created/published, Question Bank edits, practice exams, attendance, training logs, and visited pages.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                        Close
+                    </button>
                 </div>
             </div>
         </div>
@@ -1034,6 +1156,8 @@ const Trainers = () => {
     const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [selectedTrainer, setSelectedTrainer] = useState(null);
+    const [logsTrainer, setLogsTrainer] = useState(null);
+    const [togglingExamAccessId, setTogglingExamAccessId] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCollegeFilter, setSelectedCollegeFilter] = useState('all');
     const [programFilter, setProgramFilter] = useState('all');
@@ -1154,6 +1278,33 @@ const Trainers = () => {
         }
     };
 
+    const handleToggleExamAccess = async (trainer) => {
+        if (!trainer?._id || isReadOnly || togglingExamAccessId) return;
+        const nextAllowed = !Boolean(trainer.canManageExams);
+        try {
+            setTogglingExamAccessId(trainer._id);
+            const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+            await axios.put(
+                `${baseURL}/admin/trainers/${trainer._id}`,
+                { canManageExams: nextAllowed },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            setTrainers((prev) =>
+                prev.map((item) => (item._id === trainer._id ? { ...item, canManageExams: nextAllowed } : item))
+            );
+            setSelectedTrainer((prev) =>
+                prev && prev._id === trainer._id ? { ...prev, canManageExams: nextAllowed } : prev
+            );
+            setLogsTrainer((prev) =>
+                prev && prev._id === trainer._id ? { ...prev, canManageExams: nextAllowed } : prev
+            );
+        } catch (error) {
+            alert(error.response?.data?.error || 'Failed to update trainer exam access');
+        } finally {
+            setTogglingExamAccessId(null);
+        }
+    };
+
     const handleDelete = async (id) => {
         if (window.confirm('Delete this trainer? They will lose all access immediately.')) {
             try {
@@ -1223,6 +1374,7 @@ const Trainers = () => {
                 { header: effectiveCollegeId ? 'Classroom Location' : 'Employee ID', key: 'employeeId', width: 22 },
                 { header: 'Mobile / Login', key: 'phone', width: 18 },
                 { header: 'Program', key: 'program', width: 14 },
+                { header: 'Exam Access', key: 'examAccess', width: 16 },
                 { header: effectiveCollegeId ? 'College' : 'Primary College', key: 'primaryCollege', width: 35 }
             ];
 
@@ -1249,6 +1401,7 @@ const Trainers = () => {
                     employeeId,
                     program,
                     phone,
+                    examAccess: t.canManageExams ? 'Allowed' : 'Restricted',
                     primaryCollege,
                     assignedCourses
                 });
@@ -1416,7 +1569,7 @@ const Trainers = () => {
                             <th className="px-6 py-3 text-xs font-semibold text-slate-500 uppercase">{effectiveCollegeId ? 'Classroom Location' : 'Employee ID'}</th>
                             <th className="px-6 py-3 text-xs font-semibold text-slate-500 uppercase">Program</th>
                             <th className="px-6 py-3 text-xs font-semibold text-slate-500 uppercase">Mobile / Login</th>
-                            <th className="px-6 py-3 text-xs font-semibold text-slate-500 uppercase">Course(s)</th>
+                            <th className="px-6 py-3 text-xs font-semibold text-slate-500 uppercase">Exam Access</th>
                             <th className="px-6 py-3 text-xs font-semibold text-slate-500 uppercase text-right">Actions</th>
                         </tr>
                     </thead>
@@ -1480,24 +1633,55 @@ const Trainers = () => {
                                     </div>
                                     <p className="text-xs text-slate-400 mt-0.5">Login ID</p>
                                 </td>
-                                {/* Courses */}
+                                {/* Exam Access Toggle */}
                                 <td className="px-6 py-4">
-                                    {t.assignedCourses?.length > 0 ? (
-                                        <div className="flex flex-wrap gap-1.5">
-                                            {t.assignedCourses.map(c => (
-                                                <span key={c._id} className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 text-[#5899B5] rounded text-xs border border-blue-100" title={c.name}>
-                                                    <BookOpen size={9} />
-                                                    <span>{c.code}</span>
+                                    {!isReadOnly ? (
+                                        <button
+                                            type="button"
+                                            disabled={togglingExamAccessId === t._id}
+                                            onClick={() => handleToggleExamAccess(t)}
+                                            title={t.canManageExams ? 'Click to revoke Exam & Question Bank management access' : 'Click to allow Exam & Question Bank management access'}
+                                            className={`inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer disabled:opacity-60 ${
+                                                t.canManageExams
+                                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100/70'
+                                                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            {togglingExamAccessId === t._id ? (
+                                                <Loader2 size={13} className="animate-spin" />
+                                            ) : (
+                                                <span
+                                                    className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                                                        t.canManageExams ? 'bg-emerald-500' : 'bg-slate-300'
+                                                    }`}
+                                                >
+                                                    <span
+                                                        className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                                                            t.canManageExams ? 'translate-x-3.5' : 'translate-x-0.5'
+                                                        }`}
+                                                    />
                                                 </span>
-                                            ))}
-                                        </div>
+                                            )}
+                                            <span>{t.canManageExams ? 'Allowed' : 'Restricted'}</span>
+                                        </button>
                                     ) : (
-                                        <span className="text-xs text-slate-400 italic">No courses</span>
+                                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${t.canManageExams ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                            <span className={`w-1.5 h-1.5 rounded-full ${t.canManageExams ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                                            {t.canManageExams ? 'Allowed' : 'Restricted'}
+                                        </span>
                                     )}
                                 </td>
                                 {/* Actions */}
                                 <td className="px-6 py-4 text-right">
-                                    <div className="flex justify-end gap-2 transition-opacity">
+                                    <div className="flex justify-end items-center gap-1.5 transition-opacity">
+                                        <button
+                                            type="button"
+                                            onClick={() => setLogsTrainer(t)}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#3D7690] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg transition-colors cursor-pointer"
+                                            title="View Trainer Activity & Audit Logs"
+                                        >
+                                            <Activity size={13} /> Logs
+                                        </button>
                                         <button onClick={() => { setSelectedTrainer(t); setIsProfileOpen(true); }}
                                             className="p-1.5 text-slate-400 hover:text-[#5899B5] rounded-md hover:bg-blue-50" title="View Profile">
                                             <Eye size={16} />
@@ -1561,6 +1745,12 @@ const Trainers = () => {
                 onRefresh={fetchData}
                 effectiveCollegeId={effectiveCollegeId}
                 courses={courses}
+                onToggleExamAccess={handleToggleExamAccess}
+                togglingExamAccessId={togglingExamAccessId}
+                onViewLogs={(trainer) => {
+                    setIsProfileOpen(false);
+                    setLogsTrainer(trainer);
+                }}
                 onEdit={(trainer) => {
                     setIsProfileOpen(false);
                     setSelectedTrainer(trainer);
@@ -1570,6 +1760,13 @@ const Trainers = () => {
                     setIsProfileOpen(false);
                     handleDelete(id);
                 }}
+            />
+
+            <TrainerLogsModal
+                isOpen={Boolean(logsTrainer)}
+                trainer={logsTrainer}
+                token={token}
+                onClose={() => setLogsTrainer(null)}
             />
 
             <AssignTrainerModal

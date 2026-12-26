@@ -69,6 +69,12 @@ const useAuthStore = create(
 
             setToken: (token) => {
                 set({ token });
+            },
+
+            updateUser: (partialUser) => {
+                set((state) => ({
+                    user: state.user ? { ...state.user, ...partialUser } : partialUser
+                }));
             }
         }),
         {

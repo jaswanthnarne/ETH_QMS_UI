@@ -77,17 +77,31 @@ const QuestionBank = () => {
     const routeCollegeId = paramCollegeId || (urlCollegeMatch ? urlCollegeMatch[1] : null) || storeCollegeId || '';
 
     const isCollegeAdmin = user?.role === 'college_admin';
-    const isReadOnly = ['regional_manager', 'asst_rm', 'placement'].includes(user?.role);
+    const isTrainer = user?.role === 'trainer';
+    const trainerCollegeIds = isTrainer
+        ? [...new Set([
+            ...(user?.collegeId ? [String(user.collegeId?._id || user.collegeId)] : []),
+            ...(Array.isArray(user?.assignedColleges) ? user.assignedColleges.map((c) => String(c?._id || c)) : [])
+        ].filter(Boolean))]
+        : [];
+    const isTrainerSingleCollege = isTrainer && trainerCollegeIds.length <= 1;
+    const isReadOnly = ['regional_manager', 'asst_rm', 'placement'].includes(user?.role) || (isTrainer && !user?.canManageExams);
     const canCrossCollegeImport = ['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin'].includes(user?.role);
 
-    const effectiveCollegeId = isCollegeAdmin ? (user?.collegeId || '') : routeCollegeId;
+    const effectiveCollegeId = isCollegeAdmin
+        ? (user?.collegeId || '')
+        : isTrainer
+            ? (routeCollegeId || trainerCollegeIds[0] || '')
+            : routeCollegeId;
 
     const [colleges, setColleges] = useState([]);
     const [courses, setCourses] = useState([]);
     const [activeCollegeFilter, setActiveCollegeFilter] = useState(effectiveCollegeId);
 
-    // Course -> Auto-fetched Modules
+    // Course -> Auto-fetched Modules & Named Question Banks
     const [filterCourse, setFilterCourse] = useState('');
+    const [filterBankName, setFilterBankName] = useState('');
+    const [availableBanks, setAvailableBanks] = useState([]);
     const [courseModules, setCourseModules] = useState([]);
     const [modulesLoading, setModulesLoading] = useState(false);
     const [filterModule, setFilterModule] = useState('all');
@@ -141,8 +155,15 @@ const QuestionBank = () => {
         if (!isCollegeAdmin) {
             axios
                 .get(`${API}/admin/colleges`, { headers })
-                .then((res) => setColleges(res.data?.data || []))
-                .catch(() => {});
+                .then((res) => {
+                    const list = res.data?.data || [];
+                    if (isTrainer && trainerCollegeIds.length > 0) {
+                        setColleges(list.filter((c) => trainerCollegeIds.includes(String(c._id))));
+                    } else {
+                        setColleges(list);
+                    }
+                })
+                .catch(() => { });
         }
 
         const coursesUrl = activeCollegeFilter
@@ -171,19 +192,25 @@ const QuestionBank = () => {
         }
         setModulesLoading(true);
         try {
-            const params = activeCollegeFilter ? `?collegeId=${activeCollegeFilter}` : '';
-            const res = await axios.get(`${API}/question-bank/course-modules/${filterCourse}${params}`, {
+            const params = new URLSearchParams();
+            if (activeCollegeFilter) params.set('collegeId', activeCollegeFilter);
+            if (filterBankName) params.set('bankName', filterBankName);
+            const qs = params.toString() ? `?${params.toString()}` : '';
+            const res = await axios.get(`${API}/question-bank/course-modules/${filterCourse}${qs}`, {
                 headers: { Authorization: `Bearer ${token}` }
             });
             if (res.data?.success) {
                 setCourseModules(res.data.data?.modules || []);
+                if (Array.isArray(res.data.data?.availableBanks)) {
+                    setAvailableBanks(res.data.data.availableBanks);
+                }
             }
         } catch {
             setCourseModules([]);
         } finally {
             setModulesLoading(false);
         }
-    }, [filterCourse, activeCollegeFilter, token]);
+    }, [filterCourse, activeCollegeFilter, filterBankName, token]);
 
     useEffect(() => {
         fetchCourseModules();
@@ -197,6 +224,7 @@ const QuestionBank = () => {
             const params = new URLSearchParams({ page: String(page), limit: '15' });
             if (activeCollegeFilter) params.set('collegeId', activeCollegeFilter);
             if (filterCourse) params.set('courseId', filterCourse);
+            if (filterBankName) params.set('bankName', filterBankName);
             if (filterModule !== 'all') params.set('moduleNumber', String(filterModule));
             if (activeCategory !== 'all') params.set('category', activeCategory);
             if (filterDifficulty) params.set('difficulty', filterDifficulty);
@@ -209,6 +237,9 @@ const QuestionBank = () => {
                 setQuestions(res.data.data || []);
                 setTotalPages(res.data.totalPages || 1);
                 setTotalCount(res.data.totalCount || 0);
+                if (Array.isArray(res.data.filters?.banks)) {
+                    setAvailableBanks(res.data.filters.banks);
+                }
                 setCategoryCounts(
                     res.data.categoryCounts || {
                         all: 0,
@@ -226,7 +257,7 @@ const QuestionBank = () => {
         } finally {
             setLoading(false);
         }
-    }, [token, page, activeCollegeFilter, filterCourse, filterModule, activeCategory, filterDifficulty, debouncedSearch]);
+    }, [token, page, activeCollegeFilter, filterCourse, filterBankName, filterModule, activeCategory, filterDifficulty, debouncedSearch]);
 
     useEffect(() => {
         fetchQuestions();
@@ -311,8 +342,8 @@ const QuestionBank = () => {
 
             {/* Clean Filter Bar + Auto-Fetched Modules + Category Tabs */}
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    {!isCollegeAdmin && !routeCollegeId && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    {!isCollegeAdmin && !routeCollegeId && !isTrainerSingleCollege && (
                         <div>
                             <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
                                 College
@@ -321,6 +352,7 @@ const QuestionBank = () => {
                                 value={activeCollegeFilter}
                                 onChange={(e) => {
                                     setActiveCollegeFilter(e.target.value);
+                                    setFilterBankName('');
                                     setPage(1);
                                 }}
                                 className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5]"
@@ -343,6 +375,7 @@ const QuestionBank = () => {
                             value={filterCourse}
                             onChange={(e) => {
                                 setFilterCourse(e.target.value);
+                                setFilterBankName('');
                                 setFilterModule('all');
                                 setPage(1);
                             }}
@@ -352,6 +385,27 @@ const QuestionBank = () => {
                             {courses.map((c) => (
                                 <option key={c._id} value={c._id}>
                                     {c.name} ({c.code}) — {c.modulesCount || 5} Modules
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
+                            Question Bank (Version)
+                        </label>
+                        <select
+                            value={filterBankName}
+                            onChange={(e) => {
+                                setFilterBankName(e.target.value);
+                                setPage(1);
+                            }}
+                            className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5]"
+                        >
+                            <option value="">All Question Banks ({availableBanks.length})</option>
+                            {availableBanks.map((b) => (
+                                <option key={b.bankName} value={b.bankName}>
+                                    {b.bankName} ({b.totalQuestions} Qs)
                                 </option>
                             ))}
                         </select>
@@ -406,11 +460,10 @@ const QuestionBank = () => {
                                 setFilterModule('all');
                                 setPage(1);
                             }}
-                            className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                                filterModule === 'all'
+                            className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${filterModule === 'all'
                                     ? 'bg-[#5899B5] text-white border-[#5899B5]'
                                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                            }`}
+                                }`}
                         >
                             All Modules
                         </button>
@@ -424,17 +477,15 @@ const QuestionBank = () => {
                                         setFilterModule(m.moduleNumber);
                                         setPage(1);
                                     }}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                                        active
+                                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${active
                                             ? 'bg-[#5899B5] text-white border-[#5899B5]'
                                             : 'bg-white text-slate-700 border-slate-200 hover:border-[#5899B5]'
-                                    }`}
+                                        }`}
                                 >
                                     <span>{m.label}</span>
                                     <span
-                                        className={`px-1.5 rounded text-[10px] font-mono ${
-                                            active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-                                        }`}
+                                        className={`px-1.5 rounded text-[10px] font-mono ${active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                                            }`}
                                     >
                                         {m.questionCount}
                                     </span>
@@ -457,18 +508,16 @@ const QuestionBank = () => {
                                     setActiveCategory(tab.id);
                                     setPage(1);
                                 }}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                                    active
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${active
                                         ? 'bg-sky-50 text-[#3D7690] border-[#5899B5]'
                                         : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                                }`}
+                                    }`}
                             >
                                 {tab.id === 'coding' && <Code2 size={13} />}
                                 <span>{tab.label}</span>
                                 <span
-                                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                                        active ? 'bg-[#5899B5] text-white' : 'bg-slate-100 text-slate-500'
-                                    }`}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${active ? 'bg-[#5899B5] text-white' : 'bg-slate-100 text-slate-500'
+                                        }`}
                                 >
                                     {count}
                                 </span>
@@ -514,6 +563,9 @@ const QuestionBank = () => {
                                         <span className={`px-2.5 py-0.5 rounded-md border text-[10.5px] font-bold uppercase ${badge.cls}`}>
                                             {badge.label}
                                         </span>
+                                        <span className="px-2.5 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-[#3D7690] text-[10.5px] font-semibold inline-flex items-center gap-1">
+                                            <Database size={11} /> {q.bankName || 'Default Question Bank'}
+                                        </span>
                                         <span className="px-2.5 py-0.5 rounded-md bg-slate-50 border border-slate-200 text-slate-700 text-[10.5px] font-semibold inline-flex items-center gap-1">
                                             <Layers size={11} className="text-[#5899B5]" /> {q.moduleName || `Module ${q.moduleNumber || 1}`}
                                         </span>
@@ -523,9 +575,8 @@ const QuestionBank = () => {
                                             </span>
                                         )}
                                         <span
-                                            className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${
-                                                DIFFICULTY_STYLES[q.difficulty] || DIFFICULTY_STYLES.medium
-                                            }`}
+                                            className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${DIFFICULTY_STYLES[q.difficulty] || DIFFICULTY_STYLES.medium
+                                                }`}
                                         >
                                             {q.difficulty || 'medium'}
                                         </span>
@@ -662,11 +713,10 @@ const QuestionBank = () => {
                                                 {q.options.choices.map((c, idx) => (
                                                     <div
                                                         key={c.id || idx}
-                                                        className={`px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${
-                                                            c.isCorrect
+                                                        className={`px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 ${c.isCorrect
                                                                 ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
                                                                 : 'bg-slate-50 border-slate-200 text-slate-600'
-                                                        }`}
+                                                            }`}
                                                     >
                                                         <span>
                                                             <b className="mr-1.5">{String.fromCharCode(65 + idx)}.</b>
@@ -733,9 +783,10 @@ const QuestionBank = () => {
                 token={token}
                 colleges={colleges}
                 courses={courses}
-                defaultCollegeId={activeCollegeFilter || user?.collegeId || ''}
+                defaultCollegeId={activeCollegeFilter || effectiveCollegeId || user?.collegeId || ''}
                 defaultCourseId={filterCourse}
-                isCollegeAdmin={isCollegeAdmin || Boolean(routeCollegeId)}
+                defaultBankName={filterBankName}
+                isCollegeAdmin={isCollegeAdmin || Boolean(routeCollegeId) || isTrainerSingleCollege}
             />
 
             {/* Edit Existing Question Modal */}
@@ -752,11 +803,12 @@ const QuestionBank = () => {
                 token={token}
                 colleges={colleges}
                 courses={courses}
-                defaultCollegeId={activeCollegeFilter || user?.collegeId || ''}
+                defaultCollegeId={activeCollegeFilter || effectiveCollegeId || user?.collegeId || ''}
                 defaultCourseId={filterCourse}
+                defaultBankName={filterBankName}
                 defaultModuleNumber={filterModule !== 'all' ? Number(filterModule) : 1}
                 editingQuestion={editingQuestion}
-                isCollegeAdmin={isCollegeAdmin || Boolean(routeCollegeId)}
+                isCollegeAdmin={isCollegeAdmin || Boolean(routeCollegeId) || isTrainerSingleCollege}
             />
 
             {/* Cross-College Question Bank Import Modal */}

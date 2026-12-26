@@ -5,22 +5,24 @@ import { io } from 'socket.io-client';
 import {
     LayoutDashboard, School, BookOpen, Users, User, FileText, BarChart3,
     LogOut, Menu, X, Bell, ChevronDown, Search, Send, Globe, ArrowLeftRight, Trophy, ShieldCheck, Database, FileSpreadsheet,
-    CalendarCheck, Briefcase, Lock, CheckSquare, Gamepad2, Keyboard, Terminal, Building2, PenTool, Code2, Cpu, ClipboardCheck
+    CalendarCheck, Briefcase, Lock, CheckSquare, Gamepad2, Keyboard, Terminal, Building2, PenTool, Code2, Cpu, ClipboardCheck, SlidersHorizontal
 } from 'lucide-react';
 import { SocketContext } from '../contexts/SocketContext';
 import useAuthStore from '../store/authStore';
 import useStudentAuthStore from '../store/studentAuthStore';
 import useCollegeStore from '../store/collegeStore';
+import useFeatureControlStore from '../store/featureControlStore';
 import { useToastStore } from '../store/toastStore';
 import MentraChatbot from '../components/common/MentraChatbot';
 import axios from 'axios';
 
 const MainLayout = ({ children }) => {
     const [sidebarOpen, setSidebarOpen] = useState(true);
-    const { user, logout, token } = useAuthStore();
+    const { user, logout, token, updateUser } = useAuthStore();
     const { student, logoutStudent, token: studentToken } = useStudentAuthStore();
     const isStudent = !!student;
     const { selectedCollegeId, selectedCollegeName, setSelectedCollege, clearSelectedCollege } = useCollegeStore();
+    const { features, fetchEffectiveFeatures } = useFeatureControlStore();
     const toasts = useToastStore((state) => state.toasts);
     const removeToast = useToastStore((state) => state.remove);
     const [colleges, setColleges] = useState([]);
@@ -98,10 +100,22 @@ const MainLayout = ({ children }) => {
         }
     };
 
+    // Fetch effective dynamic feature controls for students & trainers
     useEffect(() => {
-        if (!token) return;
+        const activeTok = isStudent ? studentToken : token;
+        if (!activeTok) return;
+        if (isStudent) {
+            fetchEffectiveFeatures(activeTok);
+        } else if (user?.role === 'trainer') {
+            fetchEffectiveFeatures(activeTok, selectedCollegeId || '');
+        }
+    }, [isStudent, studentToken, token, user?.role, selectedCollegeId, fetchEffectiveFeatures]);
 
-        if (user && user.role !== 'student') {
+    useEffect(() => {
+        const activeTok = isStudent ? studentToken : token;
+        if (!activeTok) return;
+
+        if (!isStudent && user && user.role !== 'student') {
             fetchNotifications();
         }
 
@@ -112,7 +126,18 @@ const MainLayout = ({ children }) => {
             ? { on: () => { }, off: () => { }, emit: () => { }, disconnect: () => { } }
             : io(socketUrl);
 
-        if (user && user.role !== 'student') {
+        // Live sync dynamic Feature Controls for Students & Trainers
+        socketRef.current.on('data_updated', (payload) => {
+            if (payload?.resource === 'feature_controls') {
+                if (isStudent && studentToken) {
+                    fetchEffectiveFeatures(studentToken);
+                } else if (user?.role === 'trainer' && token) {
+                    fetchEffectiveFeatures(token, selectedCollegeId || '');
+                }
+            }
+        });
+
+        if (!isStudent && user && user.role !== 'student') {
             socketRef.current.on('new_notification', (data) => {
                 if (data.collegeId && ['college_admin', 'trainer', 'regional_manager', 'asst_rm'].includes(user.role)) {
                     const collegesList = [
@@ -126,12 +151,68 @@ const MainLayout = ({ children }) => {
                 setNotifications(prev => [data, ...prev].slice(0, 50));
                 setUnreadCount(prev => prev + 1);
             });
+
+            if (user.role === 'trainer') {
+                socketRef.current.on('data_updated', (payload) => {
+                    if (payload?.resource !== 'trainers') return;
+                    const targetId = payload?.data?.id;
+                    if (targetId && String(targetId) !== String(user._id)) return;
+                    if (typeof payload?.data?.canManageExams === 'boolean') {
+                        updateUser({ canManageExams: payload.data.canManageExams });
+                    } else {
+                        axios
+                            .get(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/auth/me`, {
+                                headers: { Authorization: `Bearer ${token}` }
+                            })
+                            .then((res) => {
+                                const fresh = res.data?.data;
+                                if (fresh) {
+                                    updateUser({
+                                        canManageExams: Boolean(fresh.canManageExams),
+                                        collegeId: fresh.collegeId,
+                                        assignedColleges: fresh.assignedColleges,
+                                        assignedCourses: fresh.assignedCourses
+                                    });
+                                }
+                            })
+                            .catch(() => {});
+                    }
+                });
+            }
         }
 
         return () => {
             if (socketRef.current) socketRef.current.disconnect();
         };
-    }, [token, user]);
+    }, [token, studentToken, isStudent, user?._id, user?.role, selectedCollegeId]);
+
+    // Sync latest staff/trainer permissions (e.g. canManageExams) on load without forcing re-login
+    useEffect(() => {
+        if (!token || isStudent || !user?._id) return;
+        let cancelled = false;
+        axios
+            .get(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/auth/me`, {
+                headers: { Authorization: `Bearer ${token}` }
+            })
+            .then((res) => {
+                if (cancelled) return;
+                const fresh = res.data?.data;
+                if (!fresh) return;
+                const nextCanManage = Boolean(fresh.canManageExams);
+                if (Boolean(user.canManageExams) !== nextCanManage) {
+                    updateUser({
+                        canManageExams: nextCanManage,
+                        collegeId: fresh.collegeId,
+                        assignedColleges: fresh.assignedColleges,
+                        assignedCourses: fresh.assignedCourses
+                    });
+                }
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [token, isStudent, user?._id]);
 
     const handleMarkAsRead = async (id) => {
         try {
@@ -175,93 +256,124 @@ const MainLayout = ({ children }) => {
     const isGlobalAdmin = ['super_admin', 'ops_admin', 'ast_ops_admin', 'regional_manager', 'asst_rm', 'placement'].includes(user?.role);
     const isRegionalOrAsstRM = ['regional_manager', 'asst_rm', 'placement'].includes(user?.role);
 
+    const isFeatureOn = (key, fallback = true) => {
+        const v = features?.[key];
+        return typeof v === 'boolean' ? v : fallback;
+    };
+
     const menuItems = isStudent ? [
-        { label: 'Dashboard', icon: LayoutDashboard, path: '/student/dashboard?tab=dashboard' },
-        { label: 'Meta Batch', icon: Users, path: '/student/dashboard?tab=meta-batch' },
-        { label: 'Exam', icon: FileText, path: '/student/dashboard?tab=enter-exam' },
-        { label: 'Practice Exams', icon: ClipboardCheck, path: '/student/dashboard?tab=practice-exams', isNew: true },
-        { label: 'Code2Career', icon: Building2, path: '/student/dashboard?tab=company-arena', isNew: true },
-        { label: 'Placements', icon: Briefcase, path: '/student/dashboard?tab=placement' },
-        { label: 'Attendance', icon: CalendarCheck, path: '/student/dashboard?tab=attendance' },
-        { label: 'To-do List', icon: CheckSquare, path: '/student/dashboard?tab=todo' },
-        { label: 'Study Material', icon: BookOpen, path: '/student/dashboard?tab=study-material' },
-        { label: 'ByteBase', icon: Code2, path: '/student/dashboard?tab=bytebase', isNew: true },
-        { label: 'AlgoPlay', icon: Cpu, path: '/student/dashboard?tab=algoplay', isNew: true },
-        { label: 'Blogs', icon: PenTool, path: '/student/dashboard?tab=blogs', isNew: true },
-        { label: 'Brain Games', icon: Gamepad2, path: '/student/dashboard?tab=games' },
-        { label: 'Type Speed', icon: Keyboard, path: '/student/dashboard?tab=type-speed' },
-        { label: 'Profile', icon: User, path: '/student/dashboard?tab=profile' },
-        { label: 'Account Security', icon: Lock, path: '/student/dashboard?tab=security' }
+        // Overview
+        { section: 'Overview', label: 'Dashboard', icon: LayoutDashboard, path: '/student/dashboard?tab=dashboard' },
+        ...(isFeatureOn('meta_batch', true) ? [{ section: 'Overview', label: 'Meta Batch', icon: Users, path: '/student/dashboard?tab=meta-batch' }] : []),
+        ...(isFeatureOn('attendance', true) ? [{ section: 'Overview', label: 'Attendance', icon: CalendarCheck, path: '/student/dashboard?tab=attendance' }] : []),
+        ...(isFeatureOn('todo', true) ? [{ section: 'Overview', label: 'To-do List', icon: CheckSquare, path: '/student/dashboard?tab=todo' }] : []),
+        // Assessments & Career
+        ...(isFeatureOn('exams', true) ? [{ section: 'Assessments & Career', label: 'Exam', icon: FileText, path: '/student/dashboard?tab=enter-exam' }] : []),
+        ...(isFeatureOn('practice_exams', true) ? [{ section: 'Assessments & Career', label: 'Practice Exams', icon: ClipboardCheck, path: '/student/dashboard?tab=practice-exams', isNew: true }] : []),
+        ...(isFeatureOn('code2career', true) ? [{ section: 'Assessments & Career', label: 'Code2Career', icon: Building2, path: '/student/dashboard?tab=company-arena', isNew: true }] : []),
+        ...(isFeatureOn('placements', true) ? [{ section: 'Assessments & Career', label: 'Placements', icon: Briefcase, path: '/student/dashboard?tab=placement' }] : []),
+        // Learning Hub
+        ...(isFeatureOn('study_material', true) ? [{ section: 'Learning Hub', label: 'Study Material', icon: BookOpen, path: '/student/dashboard?tab=study-material' }] : []),
+        ...(isFeatureOn('bytebase', true) ? [{ section: 'Learning Hub', label: 'ByteBase', icon: Code2, path: '/student/dashboard?tab=bytebase', isNew: true }] : []),
+        ...(isFeatureOn('algoplay', true) ? [{ section: 'Learning Hub', label: 'AlgoPlay', icon: Cpu, path: '/student/dashboard?tab=algoplay', isNew: true }] : []),
+        ...(isFeatureOn('blogs', true) ? [{ section: 'Learning Hub', label: 'Blogs', icon: PenTool, path: '/student/dashboard?tab=blogs', isNew: true }] : []),
+        // Skill Labs
+        ...(isFeatureOn('brain_games', true) ? [{ section: 'Skill Labs', label: 'Brain Games', icon: Gamepad2, path: '/student/dashboard?tab=games' }] : []),
+        ...(isFeatureOn('type_speed', true) ? [{ section: 'Skill Labs', label: 'Type Speed', icon: Keyboard, path: '/student/dashboard?tab=type-speed' }] : []),
+        // Account
+        { section: 'Account', label: 'Profile', icon: User, path: '/student/dashboard?tab=profile' },
+        { section: 'Account', label: 'Account Security', icon: Lock, path: '/student/dashboard?tab=security' }
     ] : user?.role === 'trainer' ? [
-        { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-        { label: 'Search User', icon: Search, path: '/trainer/search-user' },
-        { label: 'Exams', icon: FileText, path: '/trainer/exams' },
-        { label: 'Practice Exams', icon: ClipboardCheck, path: '/trainer/practice-exams', isNew: true },
-        { label: 'Courses', icon: BookOpen, path: '/trainer/courses' },
-        { label: 'My Batches', icon: Users, path: '/trainer/batches' },
-        { label: 'Study Materials', icon: FileSpreadsheet, path: '/trainer/study-materials' },
-        { label: 'ByteBase', icon: Code2, path: '/trainer/bytebase', isNew: true },
-        { label: 'AlgoPlay', icon: Cpu, path: '/trainer/algoplay', isNew: true },
-        { label: 'Blogs', icon: PenTool, path: '/trainer/blogs', isNew: true },
-        { label: 'Attendance', icon: CalendarCheck, path: '/trainer/attendance' },
-        { label: 'Analytics', icon: BarChart3, path: '/analytics' },
-        { label: 'Reports & Exports', icon: Database, path: '/reports' }
+        // Overview
+        { section: 'Overview', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
+        ...(isFeatureOn('trainer_search_user', true) ? [{ section: 'Overview', label: 'Search User', icon: Search, path: '/trainer/search-user' }] : []),
+        // Batches & Classroom
+        { section: 'Batches & Classroom', label: 'My Batches', icon: Users, path: '/trainer/batches' },
+        ...(isFeatureOn('trainer_attendance', true) ? [{ section: 'Batches & Classroom', label: 'Attendance', icon: CalendarCheck, path: '/trainer/attendance' }] : []),
+        ...(isFeatureOn('trainer_study_materials', true) ? [{ section: 'Batches & Classroom', label: 'Study Materials', icon: FileSpreadsheet, path: '/trainer/study-materials' }] : []),
+        // Assessments
+        { section: 'Assessments', label: 'Exams', icon: FileText, path: '/trainer/exams' },
+        ...(isFeatureOn('trainer_practice_exams', true) ? [{ section: 'Assessments', label: 'Practice Exams', icon: ClipboardCheck, path: '/trainer/practice-exams', isNew: true }] : []),
+        ...(user?.canManageExams ? [{ section: 'Assessments', label: 'Question Bank', icon: Database, path: '/trainer/question-bank' }] : []),
+        // Learning & Content
+        ...(isFeatureOn('trainer_blogs', true) ? [{ section: 'Learning & Content', label: 'Blogs', icon: PenTool, path: '/trainer/blogs' }] : []),
+        ...(isFeatureOn('trainer_bytebase', false) ? [{ section: 'Learning & Content', label: 'ByteBase', icon: Code2, path: '/trainer/bytebase' }] : []),
+        ...(isFeatureOn('trainer_algoplay', false) ? [{ section: 'Learning & Content', label: 'AlgoPlay', icon: Cpu, path: '/trainer/algoplay' }] : []),
+        // Insights & Reports
+        ...(isFeatureOn('trainer_analytics', true) ? [{ section: 'Insights & Reports', label: 'Analytics', icon: BarChart3, path: '/analytics' }] : []),
+        ...(isFeatureOn('trainer_reports', true) ? [{ section: 'Insights & Reports', label: 'Reports & Exports', icon: Database, path: '/reports' }] : [])
     ] : (user?.role === 'placement' && !activeCollegeId) ? [
-        { label: 'Select College', icon: LayoutDashboard, path: '/dashboard' }
+        { section: 'Overview', label: 'Select College', icon: LayoutDashboard, path: '/dashboard' }
     ] : user?.role === 'placement' ? [
-        { label: 'Placements', icon: Briefcase, path: `${prefix}/placement/dashboard` },
-        { label: 'Search User', icon: Search, path: `${prefix}/search-user` },
-        { label: 'Result Analytics', icon: BarChart3, path: `${prefix}/analytics` },
-        { label: 'Courses', icon: BookOpen, path: `${prefix}/admin/courses` },
-        { label: 'Batches', icon: Users, path: `${prefix}/admin/batches` },
-        { label: 'Trainers', icon: Users, path: `${prefix}/admin/trainers` }
+        // Placements & Lookup
+        { section: 'Placements & Lookup', label: 'Placements', icon: Briefcase, path: `${prefix}/placement/dashboard` },
+        { section: 'Placements & Lookup', label: 'Search User', icon: Search, path: `${prefix}/search-user` },
+        { section: 'Placements & Lookup', label: 'Result Analytics', icon: BarChart3, path: `${prefix}/analytics` },
+        // Academics
+        { section: 'Academics', label: 'Courses', icon: BookOpen, path: `${prefix}/admin/courses` },
+        { section: 'Academics', label: 'Batches', icon: Users, path: `${prefix}/admin/batches` },
+        { section: 'Academics', label: 'Trainers', icon: Users, path: `${prefix}/admin/trainers` }
     ] : (isRegionalOrAsstRM && !activeCollegeId) ? [
-        { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' }
+        { section: 'Overview', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' }
     ] : (isGlobalAdmin && !activeCollegeId) ? [
-        { label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
-        { label: 'Search User', icon: Search, path: '/search-user' },
-        { label: 'Colleges', icon: School, path: '/admin/colleges' },
-        { label: 'Courses', icon: BookOpen, path: '/admin/courses' },
-        { label: 'Exams', icon: FileText, path: '/admin/exams' },
-        { label: 'Practice Exams', icon: ClipboardCheck, path: '/admin/practice-exams', isNew: true },
-        { label: 'Question Bank', icon: Database, path: '/admin/question-bank' },
-        ...(['super_admin', 'ops_admin', 'ast_ops_admin'].includes(user?.role) ? [{ label: 'Code2Career', icon: Terminal, path: '/admin/company-arena', isNew: true }] : []),
-        { label: 'Allotments & Live Keys', icon: Send, path: '/admin/allotments' },
-        { label: 'Trainers', icon: Users, path: '/admin/trainers' },
-        { label: 'Study Materials', icon: FileSpreadsheet, path: '/trainer/study-materials' },
-        { label: 'ByteBase', icon: Code2, path: '/admin/bytebase', isNew: true },
-        { label: 'AlgoPlay', icon: Cpu, path: '/admin/algoplay', isNew: true },
-        { label: 'Blogs', icon: PenTool, path: '/blogs', isNew: true },
-        { label: 'Attendance', icon: CalendarCheck, path: '/admin/attendance' },
-        { label: 'Training Logs', icon: FileSpreadsheet, path: '/admin/logs' },
-        { label: 'Placements', icon: Briefcase, path: '/placement/dashboard' },
-        ...(['super_admin', 'ops_admin'].includes(user?.role) ? [{ label: 'Admins & Staff', icon: ShieldCheck, path: '/admin/users' }] : []),
-        { label: 'Analytics', icon: BarChart3, path: '/analytics' },
-        { label: 'Reports & Exports', icon: Database, path: '/reports' },
-        { label: 'Audit Log', icon: ShieldCheck, path: '/admin/audit' }
+        // Overview
+        { section: 'Overview', label: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
+        { section: 'Overview', label: 'Search User', icon: Search, path: '/search-user' },
+        // Institutions & People
+        { section: 'Institutions & People', label: 'Colleges', icon: School, path: '/admin/colleges' },
+        { section: 'Institutions & People', label: 'Courses', icon: BookOpen, path: '/admin/courses' },
+        { section: 'Institutions & People', label: 'Trainers', icon: Users, path: '/admin/trainers' },
+        ...(['super_admin', 'ops_admin'].includes(user?.role) ? [{ section: 'Institutions & People', label: 'Admins & Staff', icon: ShieldCheck, path: '/admin/users' }] : []),
+        // Assessments
+        { section: 'Assessments', label: 'Exams', icon: FileText, path: '/admin/exams' },
+        { section: 'Assessments', label: 'Practice Exams', icon: ClipboardCheck, path: '/admin/practice-exams', isNew: true },
+        { section: 'Assessments', label: 'Question Bank', icon: Database, path: '/admin/question-bank' },
+        { section: 'Assessments', label: 'Allotments & Live Keys', icon: Send, path: '/admin/allotments' },
+        ...(['super_admin', 'ops_admin', 'ast_ops_admin'].includes(user?.role) ? [{ section: 'Assessments', label: 'Code2Career', icon: Terminal, path: '/admin/company-arena', isNew: true }] : []),
+        // Classroom & Career
+        { section: 'Classroom & Career', label: 'Study Materials', icon: FileSpreadsheet, path: '/trainer/study-materials' },
+        { section: 'Classroom & Career', label: 'Attendance', icon: CalendarCheck, path: '/admin/attendance' },
+        { section: 'Classroom & Career', label: 'Training Logs', icon: FileSpreadsheet, path: '/admin/logs' },
+        { section: 'Classroom & Career', label: 'Placements', icon: Briefcase, path: '/placement/dashboard' },
+        // Content & Labs
+        { section: 'Content & Labs', label: 'ByteBase', icon: Code2, path: '/admin/bytebase', isNew: true },
+        { section: 'Content & Labs', label: 'AlgoPlay', icon: Cpu, path: '/admin/algoplay', isNew: true },
+        { section: 'Content & Labs', label: 'Blogs', icon: PenTool, path: '/blogs', isNew: true },
+        // Analytics & Governance
+        { section: 'Analytics & Governance', label: 'Analytics', icon: BarChart3, path: '/analytics' },
+        { section: 'Analytics & Governance', label: 'Reports & Exports', icon: Database, path: '/reports' },
+        ...(['super_admin', 'ops_admin', 'ast_ops_admin'].includes(user?.role) ? [{ section: 'Analytics & Governance', label: 'Feature Controls', icon: SlidersHorizontal, path: '/admin/feature-controls', isNew: true }] : []),
+        { section: 'Analytics & Governance', label: 'Audit Log', icon: ShieldCheck, path: '/admin/audit' }
     ] : [
-        { label: 'Dashboard', icon: LayoutDashboard, path: `${prefix}/dashboard` },
-        { label: 'Search User', icon: Search, path: `${prefix}/search-user` },
-        { label: 'College ERP Hub', icon: Building2, path: `${prefix}/overview` },
-        { label: 'Courses', icon: BookOpen, path: `${prefix}/admin/courses` },
-        { label: 'Batches & Students', icon: Users, path: `${prefix}/admin/batches` },
-        { label: 'Exams', icon: FileText, path: `${prefix}/admin/exams` },
-        { label: 'Practice Exams', icon: ClipboardCheck, path: `${prefix}/admin/practice-exams`, isNew: true },
-        { label: 'Question Bank', icon: Database, path: `${prefix}/admin/question-bank` },
-        ...(['super_admin', 'ops_admin', 'ast_ops_admin'].includes(user?.role) ? [{ label: 'Code2Career', icon: Terminal, path: `${prefix}/admin/company-arena`, isNew: true }] : []),
-        { label: 'Allotments & Live Keys', icon: Send, path: `${prefix}/admin/allotments` },
-        { label: 'Trainers', icon: Users, path: `${prefix}/admin/trainers` },
-        { label: 'Study Materials', icon: FileSpreadsheet, path: `${prefix}/admin/study-materials` },
-        { label: 'ByteBase', icon: Code2, path: `${prefix}/admin/bytebase`, isNew: true },
-        { label: 'AlgoPlay', icon: Cpu, path: `${prefix}/admin/algoplay`, isNew: true },
-        { label: 'Blogs', icon: PenTool, path: `${prefix}/blogs`, isNew: true },
-        { label: 'Attendance', icon: CalendarCheck, path: `${prefix}/admin/attendance` },
-        { label: 'Training Logs', icon: FileSpreadsheet, path: `${prefix}/admin/logs` },
-        { label: 'Placements', icon: Briefcase, path: `${prefix}/placement/dashboard` },
-        { label: 'Leaderboard', icon: Trophy, path: `${prefix}/admin/leaderboard` },
-        { label: 'Analytics', icon: BarChart3, path: `${prefix}/analytics` },
-        { label: 'Reports & Exports', icon: Database, path: `${prefix}/reports` },
-        { label: 'Audit Log', icon: ShieldCheck, path: `${prefix}/admin/audit` },
+        // Overview
+        { section: 'Overview', label: 'Dashboard', icon: LayoutDashboard, path: `${prefix}/dashboard` },
+        { section: 'Overview', label: 'College ERP Hub', icon: Building2, path: `${prefix}/overview` },
+        { section: 'Overview', label: 'Search User', icon: Search, path: `${prefix}/search-user` },
+        // Academics & People
+        { section: 'Academics & People', label: 'Courses', icon: BookOpen, path: `${prefix}/admin/courses` },
+        { section: 'Academics & People', label: 'Batches & Students', icon: Users, path: `${prefix}/admin/batches` },
+        { section: 'Academics & People', label: 'Trainers', icon: Users, path: `${prefix}/admin/trainers` },
+        // Assessments
+        { section: 'Assessments', label: 'Exams', icon: FileText, path: `${prefix}/admin/exams` },
+        { section: 'Assessments', label: 'Practice Exams', icon: ClipboardCheck, path: `${prefix}/admin/practice-exams`, isNew: true },
+        { section: 'Assessments', label: 'Question Bank', icon: Database, path: `${prefix}/admin/question-bank` },
+        { section: 'Assessments', label: 'Allotments & Live Keys', icon: Send, path: `${prefix}/admin/allotments` },
+        ...(['super_admin', 'ops_admin', 'ast_ops_admin'].includes(user?.role) ? [{ section: 'Assessments', label: 'Code2Career', icon: Terminal, path: `${prefix}/admin/company-arena`, isNew: true }] : []),
+        // Classroom & Career
+        { section: 'Classroom & Career', label: 'Study Materials', icon: FileSpreadsheet, path: `${prefix}/admin/study-materials` },
+        { section: 'Classroom & Career', label: 'Attendance', icon: CalendarCheck, path: `${prefix}/admin/attendance` },
+        { section: 'Classroom & Career', label: 'Training Logs', icon: FileSpreadsheet, path: `${prefix}/admin/logs` },
+        { section: 'Classroom & Career', label: 'Placements', icon: Briefcase, path: `${prefix}/placement/dashboard` },
+        // Content & Labs
+        { section: 'Content & Labs', label: 'ByteBase', icon: Code2, path: `${prefix}/admin/bytebase`, isNew: true },
+        { section: 'Content & Labs', label: 'AlgoPlay', icon: Cpu, path: `${prefix}/admin/algoplay`, isNew: true },
+        { section: 'Content & Labs', label: 'Blogs', icon: PenTool, path: `${prefix}/blogs`, isNew: true },
+        // Analytics & Governance
+        { section: 'Analytics & Governance', label: 'Leaderboard', icon: Trophy, path: `${prefix}/admin/leaderboard` },
+        { section: 'Analytics & Governance', label: 'Analytics', icon: BarChart3, path: `${prefix}/analytics` },
+        { section: 'Analytics & Governance', label: 'Reports & Exports', icon: Database, path: `${prefix}/reports` },
+        ...(['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin'].includes(user?.role) ? [{ section: 'Analytics & Governance', label: 'Feature Controls', icon: SlidersHorizontal, path: `${prefix}/admin/feature-controls`, isNew: true }] : []),
+        { section: 'Analytics & Governance', label: 'Audit Log', icon: ShieldCheck, path: `${prefix}/admin/audit` },
     ];
 
     useEffect(() => {
@@ -392,7 +504,9 @@ const MainLayout = ({ children }) => {
 
                     {/* Nav Items */}
                     <nav className="flex-1 p-3 space-y-1 overflow-y-auto mt-2">
-                        {menuItems.map((item) => {
+                        {menuItems.map((item, idx) => {
+                            const prevSection = idx > 0 ? menuItems[idx - 1]?.section : null;
+                            const showSectionHeader = Boolean(item.section && item.section !== prevSection);
                             const isActive = isStudent
                                 ? (location.pathname + location.search) === item.path ||
                                 (item.path === '/student/dashboard?tab=dashboard' && location.pathname === '/student/dashboard' && !location.search) ||
@@ -400,33 +514,45 @@ const MainLayout = ({ children }) => {
                                 (item.path === '/student/dashboard?tab=bytebase' && location.search === '?tab=language-description')
                                 : location.pathname === item.path || (item.path !== '/dashboard' && item.path !== `${prefix}/dashboard` && location.pathname.startsWith(item.path));
                             return (
-                                <NavLink
-                                    key={item.path} to={item.path}
-                                    onClick={() => {
-                                        if (window.innerWidth < 768) {
-                                            setSidebarOpen(false);
-                                        }
-                                    }}
-                                    className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${isActive ? 'bg-[#5899B5] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
-                                >
-                                    <item.icon size={18} strokeWidth={isActive ? 2.5 : 2} className="shrink-0" />
-                                    {sidebarOpen && (
-                                        <span className="flex-1 flex items-center justify-between gap-2 truncate">
-                                            <span className="truncate">{item.label}</span>
-                                            {item.isNew && (
-                                                <span
-                                                    className={`px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider rounded-md leading-none shrink-0 ${
-                                                        isActive
-                                                            ? 'bg-white text-[#5899B5]'
-                                                            : 'bg-emerald-500 text-white'
-                                                    }`}
-                                                >
-                                                    NEW
-                                                </span>
-                                            )}
-                                        </span>
+                                <div key={item.path}>
+                                    {showSectionHeader && (
+                                        sidebarOpen ? (
+                                            <div className={`px-3 ${idx === 0 ? 'pt-1' : 'pt-4'} pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 select-none`}>
+                                                {item.section}
+                                            </div>
+                                        ) : (
+                                            idx > 0 && <div className="my-2 mx-2 border-t border-slate-100" />
+                                        )
                                     )}
-                                </NavLink>
+                                    <NavLink
+                                        to={item.path}
+                                        title={!sidebarOpen ? item.label : undefined}
+                                        onClick={() => {
+                                            if (window.innerWidth < 768) {
+                                                setSidebarOpen(false);
+                                            }
+                                        }}
+                                        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${isActive ? 'bg-[#5899B5] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}`}
+                                    >
+                                        <item.icon size={18} strokeWidth={isActive ? 2.5 : 2} className="shrink-0" />
+                                        {sidebarOpen && (
+                                            <span className="flex-1 flex items-center justify-between gap-2 truncate">
+                                                <span className="truncate">{item.label}</span>
+                                                {item.isNew && (
+                                                    <span
+                                                        className={`px-1.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider rounded-md leading-none shrink-0 ${
+                                                            isActive
+                                                                ? 'bg-white text-[#5899B5]'
+                                                                : 'bg-emerald-500 text-white'
+                                                        }`}
+                                                    >
+                                                        NEW
+                                                    </span>
+                                                )}
+                                            </span>
+                                        )}
+                                    </NavLink>
+                                </div>
                             );
                         })}
 
@@ -676,7 +802,7 @@ const MainLayout = ({ children }) => {
                 </div>
 
                 {/* Global MENTRA Instant LMS Awareness Assistant */}
-                <MentraChatbot prefix={prefix} />
+                {(!isStudent || isFeatureOn('mentra_bot', true)) && <MentraChatbot prefix={prefix} />}
 
                 {/* Global Toasts Container */}
                 <div className="fixed top-5 right-5 z-[9999] flex flex-col gap-3 w-full max-w-sm pointer-events-none">

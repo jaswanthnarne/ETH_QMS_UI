@@ -41,6 +41,7 @@ const AllModulesBankModal = ({
     courses = [],
     defaultCollegeId = '',
     defaultCourseId = '',
+    defaultBankName = '',
     isCollegeAdmin = false
 }) => {
     const [mode, setMode] = useState('excel'); // 'excel' | 'manual'
@@ -50,6 +51,8 @@ const AllModulesBankModal = ({
 
     const [collegeId, setCollegeId] = useState(defaultCollegeId || '');
     const [courseId, setCourseId] = useState(defaultCourseId || '');
+    const [bankName, setBankName] = useState(defaultBankName || '');
+    const [existingBanks, setExistingBanks] = useState([]);
     const [localCourses, setLocalCourses] = useState(courses);
     const [coursesLoading, setCoursesLoading] = useState(false);
     const [modules, setModules] = useState([]);
@@ -83,6 +86,7 @@ const AllModulesBankModal = ({
         if (!isOpen) return;
         setCollegeId(defaultCollegeId || colleges[0]?._id || '');
         setCourseId(defaultCourseId || courses[0]?._id || '');
+        setBankName(defaultBankName || '');
         setModuleScope('single');
         setSelectedModules([1]);
         setActiveManualModule(1);
@@ -93,7 +97,7 @@ const AllModulesBankModal = ({
         setError('');
         setDrafts([]);
         setDraftType('single_correct');
-    }, [isOpen, defaultCollegeId, defaultCourseId, colleges, courses]);
+    }, [isOpen, defaultCollegeId, defaultCourseId, defaultBankName, colleges, courses]);
 
     // Dynamically fetch courses for the chosen Target College so the Course dropdown always stays accurate
     useEffect(() => {
@@ -141,6 +145,7 @@ const AllModulesBankModal = ({
                 if (!cancelled && res.data?.success) {
                     const list = res.data.data?.modules || [];
                     setModules(list);
+                    setExistingBanks(res.data.data?.availableBanks || []);
                     if (list.length > 0) {
                         const first = list[0].moduleNumber;
                         setSelectedModules((prev) => {
@@ -284,6 +289,10 @@ const AllModulesBankModal = ({
             setError('Please select a course.');
             return;
         }
+        if (!bankName.trim()) {
+            setError('Please enter a Question Bank Name (e.g. 2026 Mid-Sem Bank, Version 1, Placement Set A).');
+            return;
+        }
         if (selectedModules.length === 0) {
             setError('Please select at least 1 module before uploading.');
             return;
@@ -298,6 +307,7 @@ const AllModulesBankModal = ({
             const formData = new FormData();
             formData.append('file', file);
             formData.append('courseId', courseId);
+            formData.append('bankName', bankName.trim());
             formData.append('defaultModuleNumber', String(selectedModules[0] || 1));
             if (collegeId) formData.append('collegeId', collegeId);
 
@@ -427,6 +437,10 @@ const AllModulesBankModal = ({
             setError('Please select a course.');
             return;
         }
+        if (!bankName.trim()) {
+            setError('Please enter a Question Bank Name (e.g. 2026 Mid-Sem Bank, Version 1, Placement Set A).');
+            return;
+        }
         if (selectedModules.length === 0) {
             setError('Please select at least 1 module before uploading.');
             return;
@@ -440,7 +454,7 @@ const AllModulesBankModal = ({
         try {
             const res = await axios.post(
                 `${API}/question-bank/bulk-create`,
-                { collegeId, courseId, questions: drafts },
+                { collegeId, courseId, bankName: bankName.trim(), questions: drafts },
                 { headers: { Authorization: `Bearer ${token}` } }
             );
             setResult(res.data);
@@ -558,6 +572,55 @@ const AllModulesBankModal = ({
                                     ))}
                                 </select>
                             </div>
+                        </div>
+
+                        {/* Question Bank Name / Version (supports multiple banks per course) */}
+                        <div className="pt-4 border-t border-slate-100 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label className="text-xs font-semibold text-slate-700">
+                                    Question Bank Name / Version *
+                                </label>
+                                <span className="text-[11px] text-slate-400">
+                                    Create a new version name or click an existing bank below to add to it
+                                </span>
+                            </div>
+                            <input
+                                type="text"
+                                value={bankName}
+                                onChange={(e) => {
+                                    setBankName(e.target.value);
+                                    setError('');
+                                }}
+                                placeholder="e.g. 2026 Mid-Sem Bank, Placement Set A, Final Assessment v2..."
+                                className="w-full h-11 px-4 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800 focus:bg-white focus:border-[#5899B5] outline-none"
+                            />
+                            {existingBanks.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                                    <span className="text-[11px] font-medium text-slate-500 mr-1">
+                                        Existing in this course:
+                                    </span>
+                                    {existingBanks.map((b) => {
+                                        const active = bankName.trim() === b.bankName;
+                                        return (
+                                            <button
+                                                key={b.bankName}
+                                                type="button"
+                                                onClick={() => setBankName(b.bankName)}
+                                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition cursor-pointer ${
+                                                    active
+                                                        ? 'bg-[#5899B5] text-white border-[#3D7690]'
+                                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-[#5899B5]'
+                                                }`}
+                                            >
+                                                <span>{b.bankName}</span>
+                                                <span className={`font-mono text-[10px] ${active ? 'text-white/85' : 'text-slate-400'}`}>
+                                                    ({b.totalQuestions})
+                                                </span>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
                         {/* Step 2: Single Module vs Multiple Modules (with Deselect support) */}

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useLocation, Link } from 'react-router-dom';
-import { Plus, Edit2, Trash2, X, Loader2, Users, School, BookOpen, Clock, AlertCircle, Download } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, Loader2, Users, School, BookOpen, Clock, AlertCircle, Download, FileText, MapPin, Layers, Calendar, ExternalLink } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import useAuthStore from '../../store/authStore';
 import useCollegeStore from '../../store/collegeStore';
@@ -285,6 +285,7 @@ const Batches = () => {
     const [alertState, setAlertState] = useState({ isOpen: false, title: '', message: '', type: 'info' });
     const [confirmState, setConfirmState] = useState({ isOpen: false, title: '', message: '', onConfirm: () => {} });
     const [exportingAllRosters, setExportingAllRosters] = useState(false);
+    const [syllabusBatch, setSyllabusBatch] = useState(null);
 
     const exportAllBatchesRosters = async () => {
         if (filteredBatches.length === 0) {
@@ -459,7 +460,10 @@ const Batches = () => {
 
     const urlCollegeMatch = location.pathname.match(/\/college\/([a-f0-9]+)/);
     const urlCollegeId = urlCollegeMatch ? urlCollegeMatch[1] : null;
-    const activeCollegeId = urlCollegeId || selectedCollegeId || user?.collegeId;
+    const isTrainer = user?.role === 'trainer';
+    const activeCollegeId = isTrainer
+        ? (urlCollegeId || selectedCollegeId || '')
+        : (urlCollegeId || selectedCollegeId || user?.collegeId || '');
 
     const getBatchDetailLink = (b) => {
         if (user?.role === 'trainer') {
@@ -475,9 +479,9 @@ const Batches = () => {
     const [trainersList, setTrainersList] = useState([]);
     const [sortBy, setSortBy] = useState('');
 
-    // Sync college context on mount/change
+    // Sync college context on mount/change (resets cleanly when switching back to All Colleges)
     useEffect(() => {
-        if (activeCollegeId) setFilterCollegeId(activeCollegeId);
+        setFilterCollegeId(activeCollegeId || '');
     }, [activeCollegeId]);
 
     // Fetch trainers when college filter changes
@@ -602,11 +606,21 @@ const Batches = () => {
             b.courseId?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
             `${b.trainerId?.firstName || ''} ${b.trainerId?.lastName || ''}`.toLowerCase().includes(searchTerm.toLowerCase());
 
-        const matchCollege = !filterCollegeId || (b.collegeId?._id || b.collegeId) === filterCollegeId;
-        const matchTrainer = !filterTrainerId || (b.trainerId?._id || b.trainerId) === filterTrainerId;
+        const matchCollege = !filterCollegeId || String(b.collegeId?._id || b.collegeId || '') === String(filterCollegeId);
+        const matchTrainer = !filterTrainerId || String(b.trainerId?._id || b.trainerId || '') === String(filterTrainerId);
 
         return matchSearch && matchCollege && matchTrainer;
     });
+
+    const trainerCollegesInBatches = isTrainer
+        ? Array.from(
+              new Map(
+                  batches
+                      .filter((b) => b.collegeId?._id)
+                      .map((b) => [String(b.collegeId._id), b.collegeId])
+              ).values()
+          )
+        : [];
 
     const sortedBatches = [...filteredBatches].sort((a, b) => {
         if (sortBy === 'name_asc') {
@@ -639,11 +653,11 @@ const Batches = () => {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">
-                        {user?.role === 'trainer' ? 'My Batch Templates' : 'Batch Templates'}
+                        {isTrainer ? `My Batches (${batches.length})` : 'Batch Templates'}
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        {user?.role === 'trainer' 
-                            ? 'Pre-configure and manage batch schedules to speed up daily logs' 
+                        {isTrainer
+                            ? 'All batches assigned to you across colleges — view student rosters, batch metadata, schedules, and course syllabus'
                             : 'Monitor and manage pre-configured batch templates'}
                     </p>
                 </div>
@@ -680,6 +694,21 @@ const Batches = () => {
                             className="px-4 py-2 border border-slate-200 rounded-lg text-sm bg-slate-50 focus:bg-white focus:border-[#5899B5] outline-none max-w-sm flex-1 sm:flex-initial" 
                         />
                         
+                        {isTrainer && trainerCollegesInBatches.length > 1 && !selectedCollegeId && (
+                            <select
+                                value={filterCollegeId}
+                                onChange={(e) => setFilterCollegeId(e.target.value)}
+                                className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2 outline-none focus:border-[#5899B5] text-slate-600 font-semibold cursor-pointer min-w-[170px]"
+                            >
+                                <option value="">All My Colleges ({trainerCollegesInBatches.length})</option>
+                                {trainerCollegesInBatches.map((c) => (
+                                    <option key={c._id} value={c._id}>
+                                        {c.name}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
+
                         {isAdmin && (
                             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                                 {activeCollegeId ? (
@@ -753,8 +782,8 @@ const Batches = () => {
                                         <th className="p-4">Batch Name</th>
                                         {user?.role !== 'trainer' && <th className="p-4">Trainer</th>}
                                         <th className="p-4">College</th>
-                                        <th className="p-4">Course</th>
-                                        <th className="p-4">Department</th>
+                                        <th className="p-4">Course &amp; Syllabus</th>
+                                        <th className="p-4">Meta &amp; Roster</th>
                                         {(user?.role === 'trainer' || isAdmin) && <th className="p-4 text-center">Actions</th>}
                                     </tr>
                                 </thead>
@@ -789,16 +818,61 @@ const Batches = () => {
                                             )}
                                             <td className="p-4 text-slate-600 font-medium">{b.collegeId?.name || '—'}</td>
                                             <td className="p-4 text-slate-600">
-                                                <div className="flex flex-col">
-                                                    <span className="font-semibold text-slate-700">{b.courseId?.name || '—'}</span>
-                                                    <span className="text-xs text-slate-400">{b.courseId?.code || '—'}</span>
+                                                <div className="flex flex-col gap-1">
+                                                    <span className="font-semibold text-slate-800">{b.courseId?.name || '—'}</span>
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                                                        {b.courseId?.code && (
+                                                            <span className="font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                                                                {b.courseId.code}
+                                                            </span>
+                                                        )}
+                                                        {b.courseId?.modulesCount && (
+                                                            <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#3D7690] font-semibold border border-sky-100">
+                                                                {b.courseId.modulesCount} Modules
+                                                            </span>
+                                                        )}
+                                                        {b.courseId && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSyllabusBatch(b)}
+                                                                className="inline-flex items-center gap-1 text-[#5899B5] hover:text-[#3D7690] font-semibold hover:underline cursor-pointer"
+                                                            >
+                                                                <BookOpen size={11} /> Syllabus &amp; Meta
+                                                            </button>
+                                                        )}
+                                                    </div>
                                                 </div>
                                             </td>
-                                            <td className="p-4 text-slate-600">{b.department}</td>
+                                            <td className="p-4 text-slate-600">
+                                                <div className="flex flex-col gap-1 text-xs">
+                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="font-semibold text-slate-700">{b.department || '—'}</span>
+                                                        <span className="text-slate-300">·</span>
+                                                        <span className="inline-flex items-center gap-1 font-semibold text-[#3D7690]">
+                                                            <Users size={11} /> {b.liveStudentCount ?? b.studentCount ?? 0} students
+                                                        </span>
+                                                    </div>
+                                                    {b.classroomLocation && (
+                                                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+                                                            <MapPin size={11} className="text-slate-400" /> {b.classroomLocation}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </td>
                                             {(user?.role === 'trainer' || isAdmin) && (
                                                 <td className="p-4 text-center">
-                                                    <div className="flex items-center justify-center gap-2">
-                                                        <Link to={getBatchDetailLink(b)} className="p-2 text-slate-400 hover:text-[#5899B5] hover:bg-blue-50 rounded-lg transition-colors" title="View Student Roster">
+                                                    <div className="flex items-center justify-center gap-1.5">
+                                                        {b.courseId && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSyllabusBatch(b)}
+                                                                className="p-2 text-slate-500 hover:text-[#3D7690] hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                                                                title="View Batch Meta & Course Syllabus"
+                                                            >
+                                                                <FileText size={15} />
+                                                            </button>
+                                                        )}
+                                                        <Link to={getBatchDetailLink(b)} className="p-2 text-slate-400 hover:text-[#5899B5] hover:bg-blue-50 rounded-lg transition-colors" title="Open Batch Detail & Student Roster">
                                                             <Users size={15} />
                                                         </Link>
                                                         {isAdmin && !isReadOnly && (
@@ -905,6 +979,170 @@ const Batches = () => {
                 message={confirmState.message}
                 onConfirm={confirmState.onConfirm}
             />
+
+            {/* Batch Meta Information & Course Syllabus Modal */}
+            {syllabusBatch && (
+                <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 sm:p-6">
+                    <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-xs" onClick={() => setSyllabusBatch(null)} />
+                    <div className="relative z-10 bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden">
+                        <div className="px-6 py-5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-4">
+                            <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-base font-bold text-slate-900 truncate">
+                                        {syllabusBatch.batchName} — Batch Meta &amp; Course Syllabus
+                                    </h3>
+                                    {syllabusBatch.program && (
+                                        <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[#3D7690] text-[10px] font-bold uppercase">
+                                            {syllabusBatch.program}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                                    {syllabusBatch.collegeId?.name || 'College'} · {syllabusBatch.courseId?.name || 'Course'} ({syllabusBatch.courseId?.code || '—'})
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setSyllabusBatch(null)}
+                                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 overflow-y-auto space-y-5 text-xs">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <div className="text-[10px] font-semibold uppercase text-slate-400">Roster</div>
+                                    <div className="text-sm font-bold text-slate-900 mt-1">
+                                        {syllabusBatch.liveStudentCount ?? syllabusBatch.studentCount ?? 0} Students
+                                    </div>
+                                </div>
+                                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <div className="text-[10px] font-semibold uppercase text-slate-400">Department</div>
+                                    <div className="text-sm font-bold text-slate-900 mt-1">
+                                        {syllabusBatch.department || '—'}
+                                    </div>
+                                </div>
+                                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <div className="text-[10px] font-semibold uppercase text-slate-400">Modules</div>
+                                    <div className="text-sm font-bold text-[#3D7690] mt-1">
+                                        {syllabusBatch.courseId?.modulesCount || 5} Modules
+                                    </div>
+                                </div>
+                                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                                    <div className="text-[10px] font-semibold uppercase text-slate-400">Room / Duration</div>
+                                    <div className="text-sm font-bold text-slate-900 mt-1 truncate">
+                                        {syllabusBatch.classroomLocation || syllabusBatch.courseId?.duration || '—'}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {(syllabusBatch.startDate || syllabusBatch.endDate) && (
+                                <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-sky-50/70 border border-sky-200 text-[#3D7690] font-medium">
+                                    <Calendar size={14} />
+                                    <span>
+                                        Schedule:{' '}
+                                        {syllabusBatch.startDate ? new Date(syllabusBatch.startDate).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : 'TBD'}
+                                        {' → '}
+                                        {syllabusBatch.endDate ? new Date(syllabusBatch.endDate).toLocaleDateString('en-IN', { dateStyle: 'medium' }) : 'TBD'}
+                                    </span>
+                                </div>
+                            )}
+
+                            <div className="p-4 rounded-xl border border-slate-200 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                        <BookOpen size={15} className="text-[#5899B5]" /> Course Overview &amp; Syllabus
+                                    </h4>
+                                    {syllabusBatch.courseId?.syllabusUrl && (
+                                        <a
+                                            href={
+                                                syllabusBatch.courseId.syllabusUrl.startsWith('http')
+                                                    ? syllabusBatch.courseId.syllabusUrl
+                                                    : `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '')}${syllabusBatch.courseId.syllabusUrl}`
+                                            }
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white font-semibold"
+                                        >
+                                            <ExternalLink size={12} /> Open Syllabus PDF
+                                        </a>
+                                    )}
+                                </div>
+                                <p className="text-slate-600 leading-relaxed">
+                                    {syllabusBatch.courseId?.description || 'No additional course description provided yet.'}
+                                </p>
+
+                                <div className="pt-2">
+                                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400 mb-2">
+                                        Syllabus Modules ({syllabusBatch.courseId?.modulesCount || 5})
+                                    </div>
+                                    <div className="flex flex-wrap gap-2">
+                                        {Array.from({ length: Math.max(1, Number(syllabusBatch.courseId?.modulesCount) || 5) }, (_, i) => i + 1).map((mod) => (
+                                            <span
+                                                key={mod}
+                                                className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-semibold"
+                                            >
+                                                <Layers size={11} className="text-[#5899B5]" /> Module {mod}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {Array.isArray(syllabusBatch.courseId?.materials) && syllabusBatch.courseId.materials.length > 0 && (
+                                    <div className="pt-3 border-t border-slate-100 space-y-2">
+                                        <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                                            Course Reference Materials ({syllabusBatch.courseId.materials.length})
+                                        </div>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            {syllabusBatch.courseId.materials.map((mat, idx) => (
+                                                <div key={mat._id || idx} className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+                                                    <div className="min-w-0">
+                                                        <p className="font-semibold text-slate-800 truncate">{mat.title || 'Material'}</p>
+                                                        <p className="text-[10px] text-slate-500">{mat.module || 'General'} · {mat.type || 'PDF'}</p>
+                                                    </div>
+                                                    {mat.fileUrl && (
+                                                        <a
+                                                            href={
+                                                                mat.fileUrl.startsWith('http')
+                                                                    ? mat.fileUrl
+                                                                    : `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '')}${mat.fileUrl}`
+                                                            }
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="px-2.5 py-1 rounded-md bg-white border border-slate-200 hover:border-[#5899B5] text-[#3D7690] font-semibold shrink-0"
+                                                        >
+                                                            View
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between">
+                            <Link
+                                to={getBatchDetailLink(syllabusBatch)}
+                                onClick={() => setSyllabusBatch(null)}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold"
+                            >
+                                <Users size={13} /> Open Full Batch Detail &amp; Roster
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={() => setSyllabusBatch(null)}
+                                className="px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                            >
+                                Close
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

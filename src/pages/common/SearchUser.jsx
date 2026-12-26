@@ -494,15 +494,15 @@ const SearchUser = () => {
                                 </div>
 
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
+                                    <table className="w-full min-w-[880px] text-left border-collapse">
                                         <thead>
-                                            <tr className="bg-slate-50 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase">
-                                                <th className="px-6 py-3">Name</th>
-                                                <th className="px-6 py-3">Role</th>
-                                                <th className="px-6 py-3">ID / Contact</th>
-                                                <th className="px-6 py-3">College</th>
-                                                <th className="px-6 py-3">Mapped Courses</th>
-                                                <th className="px-6 py-3 text-right">Actions</th>
+                                            <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                                <th className="px-5 py-3.5 whitespace-nowrap">Name</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">Role</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">ID / Contact</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">College</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">Mapped Courses</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap text-right">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-sm">
@@ -510,22 +510,22 @@ const SearchUser = () => {
                                                 <tr
                                                     key={u._id}
                                                     onClick={() => openUserProfile(u.entityType, u._id)}
-                                                    className="hover:bg-slate-50/80 transition cursor-pointer"
+                                                    className="hover:bg-slate-50/80 transition cursor-pointer align-middle"
                                                 >
-                                                    <td className="px-6 py-3.5">
+                                                    <td className="px-5 py-4 whitespace-nowrap">
                                                         <div className="flex items-center gap-3">
-                                                            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center shrink-0">
+                                                            <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center shrink-0">
                                                                 {(u.name || 'U').charAt(0).toUpperCase()}
                                                             </div>
                                                             <span className="font-semibold text-slate-900">{u.name}</span>
                                                         </div>
                                                     </td>
-                                                    <td className="px-6 py-3.5">
-                                                        <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium">
+                                                    <td className="px-5 py-4 whitespace-nowrap">
+                                                        <span className="inline-flex px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 text-slate-700 text-xs font-medium">
                                                             {u.roleLabel}
                                                         </span>
                                                     </td>
-                                                    <td className="px-6 py-3.5">
+                                                    <td className="px-5 py-4 whitespace-nowrap">
                                                         <div className="flex flex-col gap-0.5">
                                                             {u.employeeId && (
                                                                 <code className="text-xs font-mono text-slate-800 font-semibold">
@@ -537,16 +537,18 @@ const SearchUser = () => {
                                                             </span>
                                                         </div>
                                                     </td>
-                                                    <td className="px-6 py-3.5 text-xs font-medium text-slate-700">
-                                                        {activeCollegeId ? activeCollegeDisplay : u.collegeName}
+                                                    <td className="px-5 py-4 text-xs font-medium text-slate-700 max-w-[220px]">
+                                                        <span className="line-clamp-2 leading-snug">
+                                                            {activeCollegeId ? activeCollegeDisplay : u.collegeName}
+                                                        </span>
                                                     </td>
-                                                    <td className="px-6 py-3.5">
+                                                    <td className="px-5 py-4">
                                                         {u.assignedCourses?.length > 0 ? (
-                                                            <div className="flex flex-wrap gap-1">
+                                                            <div className="flex flex-wrap gap-1.5">
                                                                 {u.assignedCourses.slice(0, 3).map((c) => (
                                                                     <code
                                                                         key={c._id}
-                                                                        className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono"
+                                                                        className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono whitespace-nowrap"
                                                                     >
                                                                         {c.code}
                                                                     </code>
@@ -561,14 +563,14 @@ const SearchUser = () => {
                                                             <span className="text-xs text-slate-400">—</span>
                                                         )}
                                                     </td>
-                                                    <td className="px-6 py-3.5 text-right">
+                                                    <td className="px-5 py-4 text-right whitespace-nowrap">
                                                         <button
                                                             type="button"
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 openUserProfile(u.entityType, u._id);
                                                             }}
-                                                            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium transition cursor-pointer"
+                                                            className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold whitespace-nowrap transition cursor-pointer"
                                                         >
                                                             View Details
                                                         </button>
@@ -604,30 +606,31 @@ const SearchUser = () => {
                                 </div>
                             ) : (
                                 <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
+                                    <table className="w-full min-w-[980px] text-left border-collapse">
                                         <thead>
-                                            <tr className="bg-slate-50 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase">
-                                                <th className="px-6 py-3">Student</th>
-                                                <th className="px-6 py-3">USN</th>
-                                                <th className="px-6 py-3">Batch &amp; Course</th>
-                                                <th className="px-6 py-3">College</th>
-                                                <th className="px-6 py-3">Academic</th>
-                                                <th className="px-6 py-3">Contact</th>
-                                                <th className="px-6 py-3 text-right">Actions</th>
+                                            <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                                <th className="px-5 py-3.5 whitespace-nowrap">Student</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">USN</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">Batch &amp; Course</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">College</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">Academic</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap">Contact</th>
+                                                <th className="px-5 py-3.5 whitespace-nowrap text-right">Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 text-sm">
                                             {results.students.map((s) => {
                                                 const batchPath = getBatchDetailPath(s.batchId, s.collegeId);
+                                                const courseLabel = `${s.courseName || '—'}${s.courseCode ? ` (${s.courseCode})` : ''}`;
                                                 return (
                                                     <tr
                                                         key={s._id}
                                                         onClick={() => openUserProfile('student', s._id)}
-                                                        className="hover:bg-slate-50/80 transition cursor-pointer"
+                                                        className="hover:bg-slate-50/80 transition cursor-pointer align-middle"
                                                     >
-                                                        <td className="px-6 py-3.5">
+                                                        <td className="px-5 py-4 whitespace-nowrap">
                                                             <div className="flex items-center gap-3">
-                                                                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center shrink-0">
+                                                                <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 font-semibold text-xs flex items-center justify-center shrink-0">
                                                                     {(s.name || 'S').charAt(0).toUpperCase()}
                                                                 </div>
                                                                 <span className="font-semibold text-slate-900">
@@ -635,42 +638,45 @@ const SearchUser = () => {
                                                                 </span>
                                                             </div>
                                                         </td>
-                                                        <td className="px-6 py-3.5">
-                                                            <code className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-xs font-mono">
+                                                        <td className="px-5 py-4 whitespace-nowrap">
+                                                            <code className="inline-flex px-2.5 py-1 bg-slate-100 text-slate-700 rounded-md text-xs font-mono font-medium">
                                                                 {s.identifier}
                                                             </code>
                                                         </td>
-                                                        <td className="px-6 py-3.5">
-                                                            <p className="font-medium text-slate-800">{s.batchName}</p>
-                                                            <p className="text-xs text-slate-400">
-                                                                {s.courseName || '—'}
-                                                                {s.courseCode ? ` (${s.courseCode})` : ''}
+                                                        <td className="px-5 py-4 max-w-[260px]">
+                                                            <p className="font-semibold text-slate-800 text-[13px] truncate" title={s.batchName}>
+                                                                {s.batchName}
+                                                            </p>
+                                                            <p className="text-xs text-slate-400 truncate mt-0.5" title={courseLabel}>
+                                                                {courseLabel}
                                                             </p>
                                                         </td>
-                                                        <td className="px-6 py-3.5 text-xs text-slate-600">
-                                                            {s.collegeName}
+                                                        <td className="px-5 py-4 text-xs text-slate-600 max-w-[200px]">
+                                                            <span className="line-clamp-2 leading-snug" title={s.collegeName}>
+                                                                {s.collegeName}
+                                                            </span>
                                                         </td>
-                                                        <td className="px-6 py-3.5 text-xs text-slate-600">
-                                                            <div>
+                                                        <td className="px-5 py-4 text-xs text-slate-700 whitespace-nowrap">
+                                                            <div className="font-medium">
                                                                 {s.department || '—'}
-                                                                {s.semester ? ` • Sem ${s.semester}` : ''}
+                                                                {s.semester ? ` · Sem ${s.semester}` : ''}
                                                             </div>
-                                                            <div className="text-slate-400">
-                                                                CGPA: {s.cgpa || 0} • Backlogs: {s.backlogs || 0}
+                                                            <div className="text-slate-400 mt-0.5">
+                                                                CGPA: {s.cgpa || 0} · Backlogs: {s.backlogs || 0}
                                                             </div>
                                                         </td>
-                                                        <td className="px-6 py-3.5 text-xs text-slate-500">
+                                                        <td className="px-5 py-4 text-xs text-slate-500 font-mono whitespace-nowrap">
                                                             {s.phone || s.email || '—'}
                                                         </td>
-                                                        <td className="px-6 py-3.5 text-right">
+                                                        <td className="px-5 py-4 text-right whitespace-nowrap">
                                                             <div
-                                                                className="inline-flex items-center gap-1.5"
+                                                                className="inline-flex items-center gap-2"
                                                                 onClick={(e) => e.stopPropagation()}
                                                             >
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => openUserProfile('student', s._id)}
-                                                                    className="px-3 py-1.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-medium transition cursor-pointer"
+                                                                    className="px-3.5 py-2 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold whitespace-nowrap transition cursor-pointer"
                                                                 >
                                                                     View Profile
                                                                 </button>
@@ -679,7 +685,7 @@ const SearchUser = () => {
                                                                         type="button"
                                                                         onClick={() => navigate(batchPath)}
                                                                         title="Open Batch Roster"
-                                                                        className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition cursor-pointer"
+                                                                        className="p-2 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition cursor-pointer shrink-0"
                                                                     >
                                                                         <ExternalLink size={14} />
                                                                     </button>
@@ -705,7 +711,7 @@ const SearchUser = () => {
                         {/* Modal Header */}
                         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-4">
                             <div className="flex items-center gap-3 min-w-0">
-                                <div className="w-10 h-10 rounded-xl bg-[#004AAD]/10 text-[#004AAD] font-bold text-sm flex items-center justify-center shrink-0">
+                                <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 text-[#3D7690] font-bold text-sm flex items-center justify-center shrink-0">
                                     {profileData?.profile
                                         ? (
                                               profileData.profile.name ||

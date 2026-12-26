@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     FileText, Download, Play, Send, Clock, Award, Loader2, CheckCircle,
-    Plus, Trash2, Copy, Search, Edit, Users, Eye, XCircle, Building2, BookOpen
+    Plus, Trash2, Copy, Search, Edit, Users, Eye, XCircle, Building2, BookOpen, Database, Lock
 } from 'lucide-react';
 import axios from 'axios';
 import useAuthStore from '../../store/authStore';
@@ -26,6 +26,7 @@ const StatusBadge = ({ status }) => {
 
 const TrainerExams = () => {
     const { token, user } = useAuthStore();
+    const canManageExams = Boolean(user?.canManageExams);
     const { selectedCollegeId } = useCollegeStore();
     const navigate = useNavigate();
     const [exams, setExams] = useState([]);
@@ -174,14 +175,33 @@ const TrainerExams = () => {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900">Assessments Portal</h1>
-                    <p className="text-sm text-slate-500 mt-1">Create, manage, and proctor your course assessments</p>
+                    <p className="text-sm text-slate-500 mt-1">
+                        {canManageExams
+                            ? 'Create, manage, and proctor your course assessments'
+                            : 'View allotted exams, proctor live sessions, and export student results'}
+                    </p>
                 </div>
-                <button
-                    onClick={() => navigate('/trainer/exams/create')}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-[#5899B5] text-white text-sm font-semibold rounded-lg hover:bg-[#3D7690] shadow-sm transition-all active:scale-95"
-                >
-                    <Plus size={16} /> Create Exam
-                </button>
+                {canManageExams ? (
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                            onClick={() => navigate('/trainer/question-bank')}
+                            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-semibold rounded-lg hover:bg-slate-50 transition-all cursor-pointer"
+                        >
+                            <Database size={15} className="text-[#5899B5]" /> Question Bank
+                        </button>
+                        <button
+                            onClick={() => navigate('/trainer/exams/create')}
+                            className="flex items-center gap-2 px-5 py-2.5 bg-[#5899B5] text-white text-sm font-semibold rounded-lg hover:bg-[#3D7690] shadow-sm transition-all active:scale-95 cursor-pointer"
+                        >
+                            <Plus size={16} /> Create Exam
+                        </button>
+                    </div>
+                ) : (
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs font-medium text-slate-600">
+                        <Lock size={13} className="text-slate-400" />
+                        Exam creation is managed by Admin — proctoring &amp; results remain enabled
+                    </div>
+                )}
             </div>
 
             {/* Stats Strip */}
@@ -333,14 +353,20 @@ const TrainerExams = () => {
                                 <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/40 flex items-center justify-between rounded-b-xl">
                                     {/* Primary Action */}
                                     {!hasKeys && !hasKey ? (
-                                        <button
-                                            disabled={publishing === exam.id}
-                                            onClick={() => handlePublish(exam.id)}
-                                            className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all shadow-sm active:scale-95 disabled:opacity-50"
-                                        >
-                                            {publishing === exam.id ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-                                            Publish Exam
-                                        </button>
+                                        canManageExams ? (
+                                            <button
+                                                disabled={publishing === exam.id}
+                                                onClick={() => handlePublish(exam.id)}
+                                                className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold transition-all shadow-sm active:scale-95 disabled:opacity-50"
+                                            >
+                                                {publishing === exam.id ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                                                Publish Exam
+                                            </button>
+                                        ) : (
+                                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 text-xs font-semibold">
+                                                <Lock size={12} /> Draft · Awaiting Publish
+                                            </span>
+                                        )
                                     ) : (
                                         <button
                                             onClick={() => navigate(`/trainer/monitor/${firstKey}`)}
@@ -361,7 +387,7 @@ const TrainerExams = () => {
                                                 <Download size={14} />
                                             </button>
                                         )}
-                                        {isOwner && (
+                                        {canManageExams && isOwner && (
                                             <button
                                                 onClick={() => navigate(`/trainer/exams/edit/${exam.id}`)}
                                                 className="p-2 text-slate-400 hover:text-[#5899B5] hover:bg-blue-50 rounded-lg transition-colors"
@@ -370,14 +396,16 @@ const TrainerExams = () => {
                                                 <Edit size={14} />
                                             </button>
                                         )}
-                                        <button
-                                            onClick={() => handleClone(exam.id, exam.title)}
-                                            className="p-2 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-colors"
-                                            title="Clone"
-                                        >
-                                            <Copy size={14} />
-                                        </button>
-                                        {isOwner && (
+                                        {canManageExams && (
+                                            <button
+                                                onClick={() => handleClone(exam.id, exam.title)}
+                                                className="p-2 text-slate-400 hover:text-amber-500 hover:bg-amber-50 rounded-lg transition-colors"
+                                                title="Clone"
+                                            >
+                                                <Copy size={14} />
+                                            </button>
+                                        )}
+                                        {canManageExams && isOwner && (
                                             <button
                                                 onClick={() => handleDelete(exam.id)}
                                                 className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"

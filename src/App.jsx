@@ -1,6 +1,8 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Link } from 'react-router-dom';
+import { Lock } from 'lucide-react';
 import useAuthStore from './store/authStore';
 import useStudentAuthStore from './store/studentAuthStore';
+import useFeatureControlStore from './store/featureControlStore';
 import StudentDashboard from './pages/student/StudentDashboard';
 import SessionEnforcementGuard from './components/common/SessionEnforcementGuard';
 
@@ -41,6 +43,7 @@ import Leaderboard from './pages/admin/Leaderboard';
 import QuestionBank from './pages/admin/QuestionBank';
 import AdminCompanyArena from './pages/admin/AdminCompanyArena';
 import AdminPracticeExams from './pages/admin/AdminPracticeExams';
+import FeatureControls from './pages/admin/FeatureControls';
 import AdminTrainingLogs from './pages/admin/AdminTrainingLogs';
 import UsersPage from './pages/admin/Users';
 import CollegeContextWrapper from './components/CollegeContextWrapper';
@@ -70,6 +73,69 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
     if (!isAuthenticated) return <Navigate to="/console/admin" />;
     if (allowedRoles && !allowedRoles.includes(user.role)) return <Navigate to="/dashboard" />;
     
+    return children;
+};
+
+const TrainerExamGuard = ({ children }) => {
+    const { user } = useAuthStore();
+    if (user?.role === 'trainer' && !user?.canManageExams) {
+        return (
+            <div className="max-w-xl mx-auto my-12 bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm space-y-4">
+                <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+                    <Lock size={22} />
+                </div>
+                <div className="space-y-1.5">
+                    <h2 className="text-lg font-bold text-slate-900">Exam Management Access Not Enabled</h2>
+                    <p className="text-sm text-slate-500 leading-relaxed">
+                        Your administrator has not enabled Exam, Question Bank, and Practice Exam management for your trainer account yet. You can still proctor allotted exams and export results.
+                    </p>
+                </div>
+                <div className="pt-2 flex items-center justify-center gap-3">
+                    <Link
+                        to="/trainer/exams"
+                        className="px-4 py-2.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold transition-colors"
+                    >
+                        Back to Exams
+                    </Link>
+                    <Link
+                        to="/dashboard"
+                        className="px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+                    >
+                        Go to Dashboard
+                    </Link>
+                </div>
+            </div>
+        );
+    }
+    return children;
+};
+
+const TrainerFeatureGuard = ({ featureKey, label, children }) => {
+    const { user } = useAuthStore();
+    const { features, loaded } = useFeatureControlStore();
+    if (user?.role === 'trainer' && loaded && features?.[featureKey] === false) {
+        return (
+            <div className="max-w-xl mx-auto my-12 bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm space-y-4">
+                <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 text-slate-500 flex items-center justify-center mx-auto">
+                    <Lock size={22} />
+                </div>
+                <div className="space-y-1.5">
+                    <h2 className="text-lg font-bold text-slate-900">{label || 'Module'} Is Currently Disabled</h2>
+                    <p className="text-sm text-slate-500 leading-relaxed">
+                        This optional module has been turned off by your administrator in Portal Feature Controls for your scope.
+                    </p>
+                </div>
+                <div className="pt-2 flex items-center justify-center">
+                    <Link
+                        to="/dashboard"
+                        className="px-4 py-2.5 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold transition-colors"
+                    >
+                        Back to Dashboard
+                    </Link>
+                </div>
+            </div>
+        );
+    }
     return children;
 };
 
@@ -258,6 +324,11 @@ function App() {
                         <MainLayout><AdminPracticeExams /></MainLayout>
                     </ProtectedRoute>
                 } />
+                <Route path="/admin/feature-controls" element={
+                    <ProtectedRoute allowedRoles={['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin']}>
+                        <MainLayout><FeatureControls /></MainLayout>
+                    </ProtectedRoute>
+                } />
                 <Route path="/placement/dashboard" element={
                     <ProtectedRoute allowedRoles={['placement', 'super_admin', 'ops_admin']}>
                         <MainLayout><PlacementDashboard /></MainLayout>
@@ -408,6 +479,11 @@ function App() {
                             <MainLayout><AdminAttendance /></MainLayout>
                         </ProtectedRoute>
                     } />
+                    <Route path="admin/feature-controls" element={
+                        <ProtectedRoute allowedRoles={['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin']}>
+                            <MainLayout><FeatureControls /></MainLayout>
+                        </ProtectedRoute>
+                    } />
                     <Route path="placement/dashboard" element={
                         <ProtectedRoute allowedRoles={ALL_ADMINS}>
                             <MainLayout><PlacementDashboard /></MainLayout>
@@ -424,7 +500,11 @@ function App() {
                 {/* Trainer Only Routes */}
                 <Route path="/trainer/search-user" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
-                        <MainLayout><SearchUser /></MainLayout>
+                        <MainLayout>
+                            <TrainerFeatureGuard featureKey="trainer_search_user" label="Search User">
+                                <SearchUser />
+                            </TrainerFeatureGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/exams" element={
@@ -434,20 +514,33 @@ function App() {
                 } />
                 <Route path="/trainer/exams/create" element={
                     <ProtectedRoute allowedRoles={['trainer']}>
-                        <MainLayout><CreateExam /></MainLayout>
+                        <MainLayout>
+                            <TrainerExamGuard>
+                                <CreateExam />
+                            </TrainerExamGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/exams/edit/:id" element={
                     <ProtectedRoute allowedRoles={['trainer']}>
-                        <MainLayout><CreateExam /></MainLayout>
+                        <MainLayout>
+                            <TrainerExamGuard>
+                                <CreateExam />
+                            </TrainerExamGuard>
+                        </MainLayout>
+                    </ProtectedRoute>
+                } />
+                <Route path="/trainer/question-bank" element={
+                    <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
+                        <MainLayout>
+                            <TrainerExamGuard>
+                                <QuestionBank />
+                            </TrainerExamGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
 
-                <Route path="/trainer/courses" element={
-                    <ProtectedRoute allowedRoles={['trainer']}>
-                        <MainLayout><Courses /></MainLayout>
-                    </ProtectedRoute>
-                } />
+                <Route path="/trainer/courses" element={<Navigate to="/trainer/batches" replace />} />
                 <Route path="/trainer/batches" element={
                     <ProtectedRoute allowedRoles={['trainer']}>
                         <MainLayout><Batches /></MainLayout>
@@ -455,32 +548,56 @@ function App() {
                 } />
                 <Route path="/trainer/study-materials" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
-                        <MainLayout><TrainerStudyMaterials /></MainLayout>
+                        <MainLayout>
+                            <TrainerFeatureGuard featureKey="trainer_study_materials" label="Study Materials">
+                                <TrainerStudyMaterials />
+                            </TrainerFeatureGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/blogs" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
-                        <MainLayout><BlogsHub /></MainLayout>
+                        <MainLayout>
+                            <TrainerFeatureGuard featureKey="trainer_blogs" label="Blogs">
+                                <BlogsHub />
+                            </TrainerFeatureGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/bytebase" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
-                        <MainLayout><LanguageDescriptionHub /></MainLayout>
+                        <MainLayout>
+                            <TrainerFeatureGuard featureKey="trainer_bytebase" label="ByteBase">
+                                <LanguageDescriptionHub />
+                            </TrainerFeatureGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/language-description" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
-                        <MainLayout><LanguageDescriptionHub /></MainLayout>
+                        <MainLayout>
+                            <TrainerFeatureGuard featureKey="trainer_bytebase" label="ByteBase">
+                                <LanguageDescriptionHub />
+                            </TrainerFeatureGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/algoplay" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
-                        <MainLayout><AlgoPlayHub /></MainLayout>
+                        <MainLayout>
+                            <TrainerFeatureGuard featureKey="trainer_algoplay" label="AlgoPlay">
+                                <AlgoPlayHub />
+                            </TrainerFeatureGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/practice-exams" element={
                     <ProtectedRoute allowedRoles={['trainer', ...ALL_ADMINS]}>
-                        <MainLayout><AdminPracticeExams /></MainLayout>
+                        <MainLayout>
+                            <TrainerFeatureGuard featureKey="trainer_practice_exams" label="Practice Exams">
+                                <AdminPracticeExams />
+                            </TrainerFeatureGuard>
+                        </MainLayout>
                     </ProtectedRoute>
                 } />
                 <Route path="/trainer/batches/:batchId" element={

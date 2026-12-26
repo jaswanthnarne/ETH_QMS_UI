@@ -275,6 +275,12 @@ const CreateExam = () => {
     });
 
     useEffect(() => {
+        if (user?.role === 'trainer' && !user?.canManageExams) {
+            navigate('/trainer/exams', { replace: true });
+        }
+    }, [user?.role, user?.canManageExams, navigate]);
+
+    useEffect(() => {
         if (!token || !user) return;
         if ((['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin'].includes(user.role) || user.role === 'trainer') && !isEditing) {
             axios.get(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/admin/colleges`, { headers: { Authorization: `Bearer ${token}` } })

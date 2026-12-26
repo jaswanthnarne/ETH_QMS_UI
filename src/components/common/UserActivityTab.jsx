@@ -26,19 +26,19 @@ import {
 const API = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 const CATEGORY_META = {
-    all: { label: 'All Activity', color: 'bg-slate-900 text-white', badge: 'bg-slate-100 text-slate-700', icon: Activity },
+    all: { label: 'All Activity', color: 'bg-slate-800 text-white', badge: 'bg-slate-100 text-slate-700', icon: Activity },
     auth: { label: 'Login / Auth', color: 'bg-emerald-600 text-white', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', icon: LogIn },
-    exam: { label: 'Exams', color: 'bg-[#004AAD] text-white', badge: 'bg-blue-50 text-[#004AAD] border-blue-200', icon: ClipboardList },
+    exam: { label: 'Exams & Bank', color: 'bg-[#5899B5] text-white', badge: 'bg-sky-50 text-[#3D7690] border-sky-200', icon: ClipboardList },
     coding: { label: 'Coding', color: 'bg-indigo-600 text-white', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200', icon: Code2 },
     practice: { label: 'Practice', color: 'bg-sky-600 text-white', badge: 'bg-sky-50 text-sky-700 border-sky-200', icon: BookOpen },
-    attendance: { label: 'Attendance', color: 'bg-teal-600 text-white', badge: 'bg-teal-50 text-teal-700 border-teal-200', icon: CalendarCheck },
+    attendance: { label: 'Attendance & Logs', color: 'bg-teal-600 text-white', badge: 'bg-teal-50 text-teal-700 border-teal-200', icon: CalendarCheck },
     placement: { label: 'Placements', color: 'bg-amber-600 text-white', badge: 'bg-amber-50 text-amber-800 border-amber-200', icon: Briefcase },
     materials: { label: 'Materials', color: 'bg-cyan-600 text-white', badge: 'bg-cyan-50 text-cyan-800 border-cyan-200', icon: FileText },
-    mentra: { label: 'Mentra', color: 'bg-blue-700 text-white', badge: 'bg-blue-50 text-blue-700 border-blue-200', icon: Bot },
+    mentra: { label: 'Mentra', color: 'bg-[#3D7690] text-white', badge: 'bg-sky-50 text-[#3D7690] border-sky-200', icon: Bot },
     games: { label: 'Games', color: 'bg-violet-600 text-white', badge: 'bg-violet-50 text-violet-700 border-violet-200', icon: Gamepad2 },
     todo: { label: 'To-Do', color: 'bg-lime-700 text-white', badge: 'bg-lime-50 text-lime-800 border-lime-200', icon: ListTodo },
     navigation: { label: 'Pages Visited', color: 'bg-slate-700 text-white', badge: 'bg-slate-100 text-slate-700 border-slate-200', icon: Compass },
-    admin: { label: 'Admin / Audit', color: 'bg-slate-800 text-white', badge: 'bg-slate-100 text-slate-800 border-slate-300', icon: Shield }
+    admin: { label: 'Admin / Audit', color: 'bg-slate-700 text-white', badge: 'bg-slate-100 text-slate-800 border-slate-300', icon: Shield }
 };
 
 const UserActivityTab = ({ entityType, userId, token, onInspectAttempt }) => {
@@ -114,7 +114,7 @@ const UserActivityTab = ({ entityType, userId, token, onInspectAttempt }) => {
     const filterTabs =
         entityType === 'student'
             ? ['all', 'auth', 'exam', 'coding', 'practice', 'materials', 'placement', 'mentra', 'games', 'todo', 'navigation']
-            : ['all', 'auth', 'admin', 'attendance', 'navigation'];
+            : ['all', 'exam', 'practice', 'attendance', 'materials', 'auth', 'admin', 'navigation'];
 
     return (
         <div className="space-y-4">
@@ -127,7 +127,7 @@ const UserActivityTab = ({ entityType, userId, token, onInspectAttempt }) => {
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
                         placeholder="Search logs by action, exam title, page, endpoint, or IP..."
-                        className="w-full h-9 pl-9 pr-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:bg-white focus:border-[#004AAD] outline-none"
+                        className="w-full h-9 pl-9 pr-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:bg-white focus:border-[#5899B5] outline-none"
                     />
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -143,7 +143,7 @@ const UserActivityTab = ({ entityType, userId, token, onInspectAttempt }) => {
                         type="button"
                         disabled={exporting || logs.length === 0}
                         onClick={handleExportCsv}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#004AAD] hover:bg-[#003882] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                     >
                         {exporting ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                         Export CSV
@@ -177,7 +177,7 @@ const UserActivityTab = ({ entityType, userId, token, onInspectAttempt }) => {
             {/* Chronological Activity List */}
             {loading ? (
                 <div className="py-14 flex flex-col items-center justify-center gap-2">
-                    <Loader2 size={22} className="animate-spin text-[#004AAD]" />
+                    <Loader2 size={22} className="animate-spin text-[#5899B5]" />
                     <p className="text-xs text-slate-400">Loading complete activity trail...</p>
                 </div>
             ) : logs.length === 0 ? (
@@ -261,7 +261,7 @@ const UserActivityTab = ({ entityType, userId, token, onInspectAttempt }) => {
                                                     log.metadata.kind || (log.category === 'practice' ? 'practice' : 'exam')
                                                 )
                                             }
-                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#004AAD]/10 hover:bg-[#004AAD] text-[#004AAD] hover:text-white text-[11px] font-semibold transition cursor-pointer"
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 hover:bg-[#5899B5] text-[#3D7690] hover:text-white text-[11px] font-semibold transition cursor-pointer"
                                         >
                                             <Eye size={12} />
                                             View Script

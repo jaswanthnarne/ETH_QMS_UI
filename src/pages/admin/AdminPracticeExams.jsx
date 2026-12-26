@@ -41,13 +41,15 @@ import {
     ShieldAlert,
     Video,
     Mic,
-    Monitor
+    Monitor,
+    BarChart3
 } from 'lucide-react';
 import useAuthStore from '../../store/authStore';
 import useCollegeStore from '../../store/collegeStore';
 import { useToastStore } from '../../store/toastStore';
 import ExamQuestionBankConnectorModal from '../../components/admin/ExamQuestionBankConnectorModal';
 import PaperSectionModeCard from '../../components/admin/PaperSectionModeCard';
+import PracticeExamResultsModal from '../../components/admin/PracticeExamResultsModal';
 import {
     CODING_LANGUAGES,
     ALL_LANGUAGE_IDS,
@@ -184,13 +186,23 @@ const AdminPracticeExams = () => {
     const { collegeId: paramCollegeId } = useParams();
     const location = useLocation();
     const urlCollegeMatch = location.pathname.match(/\/college\/([a-f0-9]+)/i);
+    const trainerCollegeIds = user?.role === 'trainer'
+        ? [...new Set([
+            ...(user?.collegeId ? [String(user.collegeId?._id || user.collegeId)] : []),
+            ...(Array.isArray(user?.assignedColleges) ? user.assignedColleges.map((c) => String(c?._id || c)) : [])
+        ].filter(Boolean))]
+        : [];
     const isolatedCollegeId =
         paramCollegeId ||
         (urlCollegeMatch ? urlCollegeMatch[1] : '') ||
         storeCollegeId ||
-        (user?.role === 'college_admin' ? String(user.collegeId || '') : '');
+        (user?.role === 'college_admin' ? String(user.collegeId || '') : '') ||
+        (user?.role === 'trainer' && trainerCollegeIds.length === 1 ? trainerCollegeIds[0] : '');
     const addToast = useToastStore((s) => s.show);
-    const canManage = ['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin'].includes(user?.role);
+    const isTrainer = user?.role === 'trainer';
+    const canManage =
+        ['super_admin', 'ops_admin', 'ast_ops_admin', 'college_admin'].includes(user?.role) ||
+        (isTrainer && Boolean(user?.canManageExams));
 
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -198,6 +210,8 @@ const AdminPracticeExams = () => {
     const [exams, setExams] = useState([]);
     const [colleges, setColleges] = useState([]);
     const [batches, setBatches] = useState([]);
+    const [scopedBatches, setScopedBatches] = useState([]);
+    const [resultsModal, setResultsModal] = useState({ open: false, exam: null, category: null });
     const [isCollegeAdmin, setIsCollegeAdmin] = useState(false);
 
     // Navigation & Filters
@@ -234,8 +248,9 @@ const AdminPracticeExams = () => {
         if (!token) return;
         setLoading(true);
         try {
+            const overviewQuery = !isTrainer && isolatedCollegeId ? `?collegeId=${isolatedCollegeId}` : '';
             const [ovRes, targetRes] = await Promise.all([
-                axios.get(`${API_BASE}/practice-exams/admin/overview`, { headers: authHeaders }),
+                axios.get(`${API_BASE}/practice-exams/admin/overview${overviewQuery}`, { headers: authHeaders }),
                 canManage
                     ? axios
                           .get(`${API_BASE}/practice-exams/admin/targets`, { headers: authHeaders })
@@ -245,6 +260,7 @@ const AdminPracticeExams = () => {
             if (ovRes.data?.success) {
                 setCategories(ovRes.data.categories || []);
                 setExams(ovRes.data.exams || []);
+                setScopedBatches(ovRes.data.scopedBatches || []);
             }
             if (targetRes.data?.success) {
                 setColleges(targetRes.data.colleges || []);
@@ -260,7 +276,7 @@ const AdminPracticeExams = () => {
 
     useEffect(() => {
         fetchAll();
-    }, [token]);
+    }, [token, canManage, isolatedCollegeId]);
 
     const selectedCategory = useMemo(
         () => categories.find((c) => String(c._id) === String(selectedCategoryId)) || null,
@@ -2464,22 +2480,33 @@ const AdminPracticeExams = () => {
             className="space-y-6 pb-10"
         >
             {/* Header Banner */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-                <div className="space-y-1.5">
-                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#5899B5]/10 border border-[#5899B5]/25 text-[#3D7690] text-xs font-medium">
-                        <Layers size={14} /> Independent Practice Exams Studio
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 space-y-5">
+                <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#5899B5]/10 border border-[#5899B5]/25 text-[#3D7690] text-xs font-medium whitespace-nowrap">
+                            <Layers size={14} className="shrink-0" /> Independent Practice Exams Studio
+                        </div>
+                        {isTrainer && (
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-600 text-xs font-medium whitespace-nowrap">
+                                <Users size={13} className="text-[#5899B5] shrink-0" />
+                                My Assigned Batches ({scopedBatches.length})
+                                {!canManage && ' · View & Results Only'}
+                            </div>
+                        )}
                     </div>
-                    <h1 className="text-2xl font-semibold text-slate-900">
+                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
                         {selectedCategory ? `${selectedCategory.name} — Practice Exams` : 'Practice Exam Categories'}
                     </h1>
-                    <p className="text-xs sm:text-sm text-slate-500">
-                        {selectedCategory
+                    <p className="text-sm text-slate-500 max-w-3xl leading-relaxed">
+                        {isTrainer && !canManage
+                            ? 'Browse practice exams available to your assigned batches and inspect or export your batch students’ practice results.'
+                            : selectedCategory
                             ? selectedCategory.description || 'Manage Practice Series (Exam 1..N) and Chapter-Wise assessments in this category.'
                             : 'Create categories like Demo, Aptitude, and Soft Skills, upload Excel question papers, control timers & attempts, and allot to entire colleges or specific batches.'}
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
                     {selectedCategory && (
                         <button
                             type="button"
@@ -2488,18 +2515,39 @@ const AdminPracticeExams = () => {
                                 setSearchQuery('');
                                 setExamTypeFilter('all');
                             }}
-                            className="px-3.5 py-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-xs font-medium text-slate-700 flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-[#5899B5] text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
                         >
                             <ArrowLeft size={14} /> All Categories
                         </button>
                     )}
+
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setResultsModal({
+                                open: true,
+                                exam: null,
+                                category: selectedCategory || null
+                            })
+                        }
+                        className="px-4 py-2.5 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#3D7690] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
+                    >
+                        <BarChart3 size={14} />
+                        {isTrainer
+                            ? selectedCategory
+                                ? 'Batch Results (Category)'
+                                : 'My Batch Results'
+                            : selectedCategory
+                            ? 'Category Results'
+                            : 'All Results'}
+                    </button>
 
                     {canManage && (
                         <>
                             <button
                                 type="button"
                                 onClick={handleDownloadTemplate}
-                                className="px-3.5 py-2 rounded-xl border border-[#5899B5]/40 bg-[#5899B5]/5 hover:bg-[#5899B5]/15 text-[#3D7690] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                className="px-4 py-2.5 rounded-xl border border-[#5899B5]/40 bg-[#5899B5]/5 hover:bg-[#5899B5]/15 text-[#3D7690] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
                             >
                                 <Download size={14} /> Excel Template
                             </button>
@@ -2509,14 +2557,14 @@ const AdminPracticeExams = () => {
                                     <button
                                         type="button"
                                         onClick={() => openCreateExam(selectedCategory._id, 'practice_series')}
-                                        className="px-4 py-2 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                        className="px-4 py-2.5 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
                                     >
                                         <Plus size={14} /> Add Practice Exam
                                     </button>
                                     <button
                                         type="button"
                                         onClick={() => openCreateExam(selectedCategory._id, 'chapter_wise')}
-                                        className="px-4 py-2 rounded-xl border border-[#5899B5] text-[#3D7690] hover:bg-[#5899B5] hover:text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
+                                        className="px-4 py-2.5 rounded-xl border border-[#5899B5] text-[#3D7690] hover:bg-[#5899B5] hover:text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
                                     >
                                         <Plus size={14} /> Add Chapter-Wise Exam
                                     </button>
@@ -2525,7 +2573,7 @@ const AdminPracticeExams = () => {
                                 <button
                                     type="button"
                                     onClick={openCreateCategory}
-                                    className="px-4 py-2 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                                    className="px-4 py-2.5 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition"
                                 >
                                     <Plus size={14} /> New Category
                                 </button>
@@ -2645,7 +2693,16 @@ const AdminPracticeExams = () => {
                                             onClick={() => setSelectedCategoryId(cat._id)}
                                             className="flex-1 py-2 px-3 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition"
                                         >
-                                            Manage Exams <ArrowRight size={13} />
+                                            {canManage ? 'Manage Exams' : 'View Exams & Results'} <ArrowRight size={13} />
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setResultsModal({ open: true, exam: null, category: cat })}
+                                            className="p-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#3D7690] cursor-pointer"
+                                            title={isTrainer ? 'View My Batches Results in this Category' : 'View Results in this Category'}
+                                        >
+                                            <BarChart3 size={14} />
                                         </button>
 
                                         {canManage && (
@@ -2857,57 +2914,77 @@ const AdminPracticeExams = () => {
                                         </div>
                                     </div>
 
-                                    {canManage && (
-                                        <div className="pt-3.5 mt-4 border-t border-slate-100 flex items-center gap-1.5">
-                                            <button
-                                                type="button"
-                                                onClick={() => openEditExam(ex)}
-                                                className="flex-1 py-2 px-3 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
-                                            >
-                                                <Edit3 size={13} /> Edit & Questions
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleQuickToggleExam(ex, 'isLocked')}
-                                                className="p-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer"
-                                                title={ex.isLocked ? 'Unlock Exam' : 'Lock Exam'}
-                                            >
-                                                {ex.isLocked ? (
-                                                    <Lock size={14} className="text-amber-600" />
-                                                ) : (
-                                                    <Unlock size={14} />
-                                                )}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleQuickToggleExam(ex, 'isHidden')}
-                                                className="p-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer"
-                                                title={ex.isHidden ? 'Show Exam' : 'Hide Exam'}
-                                            >
-                                                {ex.isHidden ? (
-                                                    <EyeOff size={14} className="text-rose-500" />
-                                                ) : (
-                                                    <Eye size={14} className="text-[#3D7690]" />
-                                                )}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDuplicateExam(ex)}
-                                                className="p-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer"
-                                                title="Duplicate Exam"
-                                            >
-                                                <Copy size={14} />
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteExam(ex)}
-                                                className="p-2 rounded-xl border border-slate-200 hover:border-rose-300 text-rose-500 cursor-pointer"
-                                                title="Delete Exam"
-                                            >
-                                                <Trash2 size={14} />
-                                            </button>
-                                        </div>
-                                    )}
+                                    <div className="pt-3.5 mt-4 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setResultsModal({
+                                                    open: true,
+                                                    exam: ex,
+                                                    category: selectedCategory
+                                                })
+                                            }
+                                            className={`${
+                                                canManage ? 'px-3' : 'flex-1 px-3'
+                                            } py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#3D7690] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition`}
+                                            title={isTrainer ? 'View results for your assigned batches' : 'View student results'}
+                                        >
+                                            <BarChart3 size={13} />
+                                            Results{ex.analytics?.totalAttempts ? ` (${ex.analytics.totalAttempts})` : ''}
+                                        </button>
+
+                                        {canManage && (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openEditExam(ex)}
+                                                    className="flex-1 py-2 px-3 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                                                >
+                                                    <Edit3 size={13} /> Edit & Questions
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleQuickToggleExam(ex, 'isLocked')}
+                                                    className="p-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer"
+                                                    title={ex.isLocked ? 'Unlock Exam' : 'Lock Exam'}
+                                                >
+                                                    {ex.isLocked ? (
+                                                        <Lock size={14} className="text-amber-600" />
+                                                    ) : (
+                                                        <Unlock size={14} />
+                                                    )}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleQuickToggleExam(ex, 'isHidden')}
+                                                    className="p-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer"
+                                                    title={ex.isHidden ? 'Show Exam' : 'Hide Exam'}
+                                                >
+                                                    {ex.isHidden ? (
+                                                        <EyeOff size={14} className="text-rose-500" />
+                                                    ) : (
+                                                        <Eye size={14} className="text-[#3D7690]" />
+                                                    )}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDuplicateExam(ex)}
+                                                    className="p-2 rounded-xl border border-slate-200 hover:border-[#5899B5] text-slate-600 cursor-pointer"
+                                                    title="Duplicate Exam"
+                                                >
+                                                    <Copy size={14} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteExam(ex)}
+                                                    className="p-2 rounded-xl border border-slate-200 hover:border-rose-300 text-rose-500 cursor-pointer"
+                                                    title="Delete Exam"
+                                                >
+                                                    <Trash2 size={14} />
+                                                </button>
+                                            </>
+                                        )}
+                                    </div>
                                 </motion.div>
                             ))}
                         </div>
@@ -3153,6 +3230,16 @@ const AdminPracticeExams = () => {
                 </motion.div>
             )}
             </AnimatePresence>
+
+            <PracticeExamResultsModal
+                isOpen={resultsModal.open}
+                onClose={() => setResultsModal({ open: false, exam: null, category: null })}
+                token={token}
+                exam={resultsModal.exam}
+                category={resultsModal.category}
+                collegeId={isolatedCollegeId}
+                isTrainer={isTrainer}
+            />
         </motion.div>
     );
 };

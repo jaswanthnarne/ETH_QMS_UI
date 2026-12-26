@@ -38,6 +38,7 @@ const QuestionBankFormModal = ({
     courses = [],
     defaultCollegeId = '',
     defaultCourseId = '',
+    defaultBankName = '',
     defaultModuleNumber = 1,
     editingQuestion = null,
     isCollegeAdmin = false
@@ -53,6 +54,7 @@ const QuestionBankFormModal = ({
     // Form state
     const [collegeId, setCollegeId] = useState(defaultCollegeId || '');
     const [courseId, setCourseId] = useState(defaultCourseId || '');
+    const [bankName, setBankName] = useState(defaultBankName || 'Default Question Bank');
     const [moduleNumber, setModuleNumber] = useState(defaultModuleNumber || 1);
     const [type, setType] = useState('single_correct');
     const [difficulty, setDifficulty] = useState('medium');
@@ -77,6 +79,7 @@ const QuestionBankFormModal = ({
             const q = editingQuestion;
             setCollegeId(q.collegeId?._id || q.collegeId || defaultCollegeId || '');
             setCourseId(q.courseId?._id || q.courseId || defaultCourseId || '');
+            setBankName(q.bankName || defaultBankName || 'Default Question Bank');
             setModuleNumber(q.moduleNumber || 1);
             const normType =
                 q.type === 'mcq'
@@ -321,6 +324,7 @@ const QuestionBankFormModal = ({
             const payload = {
                 collegeId,
                 courseId,
+                bankName: bankName.trim() || 'Default Question Bank',
                 moduleNumber: Number(moduleNumber) || 1,
                 moduleName: selectedMod?.label || `Module ${Number(moduleNumber) || 1}`,
                 topic: topic.trim(),
@@ -423,6 +427,19 @@ const QuestionBankFormModal = ({
                                 </select>
                             </div>
                         )}
+
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                                Question Bank Name *
+                            </label>
+                            <input
+                                type="text"
+                                value={bankName}
+                                onChange={(e) => setBankName(e.target.value)}
+                                placeholder="e.g. 2026 Mid-Sem Bank, Version 1..."
+                                className="w-full h-10 px-3 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800 focus:bg-white focus:border-[#5899B5] outline-none"
+                            />
+                        </div>
 
                         <div>
                             <label className="block text-xs font-semibold text-slate-600 mb-1.5">

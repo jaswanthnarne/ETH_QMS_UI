@@ -737,6 +737,104 @@ const BatchDetail = () => {
                         </span>
                     </div>
                 </div>
+
+                {/* Batch Meta Information & Course Syllabus Panel */}
+                <div className="bg-white border border-slate-200 p-6 rounded-2xl shadow-sm space-y-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                                <BookOpen size={16} className="text-[#5899B5]" /> Batch Meta Information &amp; Course Syllabus
+                            </h2>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                                {batch.courseId?.description || 'Course metadata, schedule, syllabus modules, and study resources for this batch.'}
+                            </p>
+                        </div>
+                        {batch.courseId?.syllabusUrl && (
+                            <a
+                                href={
+                                    batch.courseId.syllabusUrl.startsWith('http')
+                                        ? batch.courseId.syllabusUrl
+                                        : `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '')}${batch.courseId.syllabusUrl}`
+                                }
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#5899B5] hover:bg-[#3D7690] text-white text-xs font-semibold shrink-0"
+                            >
+                                <ExternalLink size={13} /> Open Syllabus PDF
+                            </a>
+                        )}
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Department</span>
+                            <span className="font-bold text-slate-800 mt-1 block">{batch.department || '—'}</span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Schedule</span>
+                            <span className="font-bold text-slate-800 mt-1 block">
+                                {batch.startDate
+                                    ? `${new Date(batch.startDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} – ${batch.endDate ? new Date(batch.endDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : 'TBD'}`
+                                    : batch.courseId?.duration || 'Not scheduled'}
+                            </span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Classroom</span>
+                            <span className="font-bold text-slate-800 mt-1 block">{batch.classroomLocation || 'Not assigned'}</span>
+                        </div>
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+                            <span className="text-[10px] font-bold uppercase text-slate-400 block">Syllabus Modules</span>
+                            <span className="font-bold text-[#3D7690] mt-1 block">
+                                {batch.courseId?.modulesCount || 5} Modules
+                            </span>
+                        </div>
+                    </div>
+
+                    {batch.courseId && (
+                        <div className="pt-1 flex flex-wrap items-center gap-2">
+                            {Array.from({ length: Math.max(1, Number(batch.courseId.modulesCount) || 5) }, (_, i) => i + 1).map((mod) => (
+                                <span
+                                    key={mod}
+                                    className="px-2.5 py-1 rounded-lg bg-sky-50/70 border border-sky-200 text-[#3D7690] text-[11px] font-semibold"
+                                >
+                                    Module {mod}
+                                </span>
+                            ))}
+                        </div>
+                    )}
+
+                    {Array.isArray(batch.courseId?.materials) && batch.courseId.materials.length > 0 && (
+                        <div className="pt-3 border-t border-slate-100 space-y-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
+                                Syllabus &amp; Course Reference Materials ({batch.courseId.materials.length})
+                            </span>
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                {batch.courseId.materials.map((mat, idx) => (
+                                    <div key={mat._id || idx} className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                                        <div className="min-w-0">
+                                            <p className="font-semibold text-slate-800 truncate">{mat.title || 'Course Material'}</p>
+                                            <p className="text-[10px] text-slate-500">{mat.module || 'General'} · {mat.type || 'PDF'}</p>
+                                        </div>
+                                        {mat.fileUrl && (
+                                            <a
+                                                href={
+                                                    mat.fileUrl.startsWith('http')
+                                                        ? mat.fileUrl
+                                                        : `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '')}${mat.fileUrl}`
+                                                }
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#5899B5] text-[#3D7690] font-semibold shrink-0"
+                                            >
+                                                View
+                                            </a>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
             </div>
 
 
